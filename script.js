@@ -1,7 +1,7 @@
 // Config
 const MOBILE_BREAKPOINT = 768;
 const LANDSCAPE_BREAKPOINT = 1180;
-const SHEET_COLLAPSED_HEIGHT = 200;
+const SHEET_COLLAPSED_HEIGHT = 144;
 const SHEET_TOP_GAP = 80;
 const DRAG_TAP_THRESHOLD = 8;
 const DRAG_CLOSE_THRESHOLD = 65;
@@ -130,7 +130,7 @@ const markerLayer = L.markerClusterGroup({
 
 		return L.divIcon({
 			className: `modern-cluster ${size}`,
-			html: `<span>${count}</span>`,
+			html: `<span>${count}</span>${cluster.getAllChildMarkers().some(m => m.options.vmNew) ? markerBadges(1) : ""}`,
 			iconSize: [44, 44]
 		});
 	}
@@ -138,6 +138,21 @@ const markerLayer = L.markerClusterGroup({
 markerLayer.addTo(map);
 
 const eventMarkerLayer = L.layerGroup().addTo(map);
+const vmExactLayer = L.markerClusterGroup({maxClusterRadius:35,spiderfyOnMaxZoom:true,showCoverageOnHover:false}).addTo(map);
+const vmExact = e => ["single","period"].includes(e.recurrenceType);
+const vmToday = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Budapest",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const vmDate = s => new Date(s+"T12:00:00");
+const vmActive = e => vmExact(e) && e.startDate && e.endDate && e.endDate >= vmToday();
+const vmRunning = e => vmActive(e) && e.startDate <= vmToday();
+let vmMarkersVisible = true;
+function vmRenderMarkers(){
+ vmExactLayer.clearLayers(); if(!vmMarkersVisible)return;
+ const grouped = new Map();
+ events.filter(vmActive).forEach(e=>{const p=getPlaceById(e.placeId);if(!p)return;const k=p.latitude+","+p.longitude; if(!grouped.has(k))grouped.set(k,{p,items:[]});grouped.get(k).items.push(e);});
+ grouped.forEach(({p,items})=>{const m=L.marker([p.latitude,p.longitude],{icon:L.divIcon({className:"vm-exact-marker",html:`<span class="vm-event-pin">▦${items.length>1?`<small>${items.length}</small>`:""}</span>`,iconSize:[36,36],iconAnchor:[18,36]}),zIndexOffset:500});
+ m.on("click",()=>{if(items.length===1){focusEvent(items[0].id);return;}const list=document.createElement("div");items.forEach(e=>{const b=document.createElement("button");b.type="button";b.className="vm-event-choice";b.textContent=e.title;b.onclick=()=>{map.closePopup();focusEvent(e.id);};list.append(b);});m.bindPopup(list).openPopup();});vmExactLayer.addLayer(m);});
+}
+
 
 // Elements
 const detailsPanel = document.getElementById("detailsPanel");
@@ -488,14 +503,23 @@ async function loadPublishedChangelog() {
  if(error || !data?.changelog_version)return; publishedChangelog=data;
  try { if(localStorage.getItem(CHANGELOG_SEEN_KEY)!==data.changelog_version && hasSeenOnboarding()) openChangelog(); }catch{}
 }
+function vmRenderChangelog(target, lines) {
+ target.replaceChildren(); let group=null;
+ function inline(node, value) {
+  const pattern=/\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  let end=0; for(const m of value.matchAll(pattern)) {node.append(document.createTextNode(value.slice(end,m.index)));const el=document.createElement(m[1]?'strong':m[2]?'em':'a');el.textContent=m[1]||m[2]||m[3];if(m[4]){el.href=m[4];el.target='_blank';el.rel='noopener noreferrer';}node.append(el);end=m.index+m[0].length;}node.append(document.createTextNode(value.slice(end)));
+ }
+ for(const raw of lines){const line=String(raw).trim();if(!line)continue;let tag='li',text=line,type='ul';if(/^#{1,3}\s/.test(line)){tag='h3';text=line.replace(/^#{1,3}\s+/, '');}else if(line==='---'){tag='hr';}else if(/^\d+\.\s/.test(line)){type='ol';text=line.replace(/^\d+\.\s+/, '');}else if(/^>\s/.test(line)){tag='p';text=line.replace(/^>\s+/, '');}else{text=line.replace(/^[-•]\s+/, '');}const el=document.createElement(tag);if(tag!=='hr')inline(el,text);if(tag==='li'){if(!group||group.tagName.toLowerCase()!==type){group=document.createElement(type);target.append(group);}group.append(el);}else{group=null;target.append(el);}}
+}
+
 function openChangelog() {
  const o=document.getElementById('vmNewsOverlay');
  const t=document.getElementById('vmNewsTitle');
  const list=document.getElementById('vmNewsItems');
  if(!o||!t||!list)return;
- t.textContent=publishedChangelog?`${publishedChangelog.changelog_title||'Mi változott?'} · v${publishedChangelog.changelog_version}`:'Még nincs közzétett változáslista';
- list.replaceChildren();
- (publishedChangelog?.changelog_items||[]).forEach(item=>{const li=document.createElement('li');li.textContent=item;list.append(li)});
+ t.textContent=publishedChangelog?(publishedChangelog.changelog_title||'Mi változott?'):'Még nincs közzétett változáslista';
+ document.getElementById('vmNewsVersion').textContent=publishedChangelog?'v'+publishedChangelog.changelog_version:'';
+ vmRenderChangelog(list,publishedChangelog?.changelog_items||[]); list.scrollTop=0;
  o.hidden=false; o.style.removeProperty('display');
  try{if(publishedChangelog)localStorage.setItem(CHANGELOG_SEEN_KEY,publishedChangelog.changelog_version)}catch{}
 }
@@ -503,7 +527,7 @@ function openChangelog() {
 function formatTicketPrices(info) {
  const names={adult:"Felnőtt",student:"Diák",senior:"Nyugdíjas"};
  const lines=(info.items||[]).map(item=>`${escapeHtml(item.type==="custom"?item.label:(names[item.type]||item.type))}: ${Number(item.price).toLocaleString("hu-HU")} Ft`);
- return `<p>${lines.join("<br>")}${info.year?`<br><small>(${Number(info.year)}-os adatok)</small>`:""}</p>`;
+ return `<p>${lines.join("<br>")}</p>`;
 }
 function formatOpeningSchedule(schedule) {
  const modes={always:"0–24 órában látogatható",appointment:"Csak előzetes bejelentkezéssel látogatható",unknown:"Nincs információ a nyitvatartásról",temporary:"Átmenetileg zárva"};
@@ -622,6 +646,7 @@ async function flushPlacePrefetch() {
 }
 
 // Data
+let vmStatsPlacesReady = false;
 async function loadPlaces() {
 	const { data, error } = await supabaseClient
 		.from("places")
@@ -638,6 +663,10 @@ async function loadPlaces() {
 			is_free,
 			image_urls,
 			thumbnail_url,
+			first_published_at,
+            last_verified_on,
+            visit_duration_min,
+            visit_duration_max,
 			is_event_only
 		`)
 		.eq("is_published", true)
@@ -671,15 +700,19 @@ async function loadPlaces() {
 			image: imageUrls[0] || "",
 			thumbnail: place.thumbnail_url || imageUrls[0] || "",
 			isEventOnly: Boolean(place.is_event_only),
-			searchText: [place.name, place.address, place.city, ...categories]
-				.join(" ")
-				.toLocaleLowerCase("hu")
+            createdAt: place.first_published_at || null,
+            lastVerifiedOn: place.last_verified_on || null,
+            visitMin: place.visit_duration_min,
+            visitMax: place.visit_duration_max,
+			searchText: [place.name, place.city].join(" ").toLocaleLowerCase("hu")
 		};
 	});
 
 	placeById.clear();
 	places.forEach((place) => placeById.set(place.id, place));
 	browseablePlaces = places.filter((place) => !place.isEventOnly);
+    vmStatsPlacesReady = true;
+    window.dispatchEvent(new Event("vm-stats-places-ready"));
 	markerLayer.options.removeOutsideVisibleBounds = browseablePlaces.length > MARKER_KEEP_ALL_THRESHOLD;
 
 	const databaseCategories = new Set(getBrowseablePlaces().flatMap((place) => place.categories));
@@ -698,6 +731,7 @@ async function loadEvents() {
 			title,
 			description,
 			recurrence_type,
+            start_date, end_date,
 			start_month,
 			end_month,
 			recurrence_ordinal,
@@ -718,6 +752,7 @@ async function loadEvents() {
 			title: event.title,
 			description: event.description || "",
 			recurrenceType: event.recurrence_type || "yearly",
+ startDate: event.start_date, endDate: event.end_date,
 			startMonth: event.start_month ? Number(event.start_month) : null,
 			endMonth: event.end_month ? Number(event.end_month) : null,
 			recurrenceOrdinal: event.recurrence_ordinal ? Number(event.recurrence_ordinal) : null,
@@ -732,6 +767,7 @@ async function loadEvents() {
 
 	monthlyEvents = getMonthlyEvents(new Date());
 	renderMonthlyEvents();
+ vmRenderMarkers();
 }
 
 // Filters
@@ -749,7 +785,7 @@ function renderCategoryFilters() {
 					aria-label="${label}"
 					title="${label}"
 				>
-					<span aria-hidden="true">${config.symbol}</span>
+					<span aria-hidden="true">${config.symbol}</span><span class="vm-sheet-category-label">${label}</span>
 				</button>
 			`;
 		})
@@ -905,6 +941,9 @@ function syncFilterControls() {
 
 	const filterCount = selectedCategories.size + selectedPriceLevels.size + (freeOnly ? 1 : 0);
 	activeFilterCount.textContent = filterCount ? `${filterCount} aktív` : "Mind";
+    mobileMenuButton.classList.toggle("vm-filter-active", filterCount > 0);
+    mobileMenuButton.dataset.filterCount = String(filterCount);
+    filterPanel.querySelectorAll("[data-category-filter], [data-price-level], [data-free-filter]").forEach(button => button.setAttribute("aria-pressed", String(button.classList.contains("active"))));
 }
 
 function syncListFilterControls() {
@@ -1066,8 +1105,10 @@ function toggleListFreeOnly() {
 // Markers
 function getCategoryMarkerIcon(place) {
 	const primaryCategory = place.categories[0] || "";
-	if (categoryMarkerIconCache.has(primaryCategory)) {
-		return categoryMarkerIconCache.get(primaryCategory);
+	const flags = placeFlags(place);
+	const cacheKey = `${primaryCategory}:${flags}`;
+	if (categoryMarkerIconCache.has(cacheKey)) {
+		return categoryMarkerIconCache.get(cacheKey);
 	}
 
 	const config = CATEGORY_MARKER_CONFIG[primaryCategory] || DEFAULT_MARKER_CONFIG;
@@ -1076,13 +1117,13 @@ function getCategoryMarkerIcon(place) {
 		html: `
 			<div class="category-marker-pin" style="--marker-color: ${config.color}">
 				<span class="category-marker-symbol">${config.symbol}</span>
-			</div>
+			</div>${markerBadges(flags)}
 		`,
 		iconSize: [38, 44],
 		iconAnchor: [19, 42]
 	});
 
-	categoryMarkerIconCache.set(primaryCategory, icon);
+	categoryMarkerIconCache.set(cacheKey, icon);
 	return icon;
 }
 
@@ -1105,6 +1146,7 @@ function buildPlaceMarkers() {
 	getBrowseablePlaces().forEach((place) => {
 		const marker = L.marker([place.latitude, place.longitude], {
 			icon: getCategoryMarkerIcon(place),
+            vmNew: Boolean(placeFlags(place) & 1),
 			title: place.name,
 			alt: place.name,
 			riseOnHover: false
@@ -1196,32 +1238,77 @@ function showEventFocusMarker(event, place) {
 }
 
 // Search
+function normalizeSearchText(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("hu").trim();
+}
+
+function placeSearchRank(place, query) {
+    const fields = [normalizeSearchText(place.name), normalizeSearchText(place.city)];
+    if (!query) return 0;
+    if (fields.some(value => value === query)) return 0;
+    if (fields.some(value => value.startsWith(query))) return 1;
+    if (fields.some(value => value.includes(query))) return 2;
+    return Infinity;
+}
+
+function getCitySearchGroups() {
+    const groups = new Map();
+    for (const place of getBrowseablePlaces()) {
+        const name = String(place.city || "").trim();
+        const key = normalizeSearchText(name);
+        if (!key || !Number.isFinite(place.latitude) || !Number.isFinite(place.longitude)) continue;
+        if (!groups.has(key)) groups.set(key, { name, places: [] });
+        groups.get(key).places.push(place);
+    }
+    return groups;
+}
+
 function renderPlaceSearchResults(input, results) {
-	const searchText = input.value.trim().toLocaleLowerCase("hu");
-	if (searchText.length < 2) {
-		results.innerHTML = "";
-		results.classList.add("hidden");
-		return;
-	}
+    const searchText = normalizeSearchText(input.value);
+    if (searchText.length < 2) {
+        results.innerHTML = "";
+        results.classList.add("hidden");
+        return;
+    }
+    const matchingCities = [...getCitySearchGroups().entries()]
+        .filter(([key]) => key.includes(searchText))
+        .sort(([a, x], [b, y]) => Number(b === searchText) - Number(a === searchText) || Number(b.startsWith(searchText)) - Number(a.startsWith(searchText)) || x.name.localeCompare(y.name, "hu"))
+        .slice(0, 5);
+    const matchingPlaces = getBrowseablePlaces()
+        .filter(place => Number.isFinite(placeSearchRank(place, searchText)))
+        .sort((a, b) => placeSearchRank(a, searchText) - placeSearchRank(b, searchText) || a.name.localeCompare(b.name, "hu"))
+        .slice(0, 10);
+    results.classList.remove("hidden");
+    if (!matchingCities.length && !matchingPlaces.length) {
+        results.innerHTML = `<div class="map-search-empty">Nincs találat.</div>`;
+        return;
+    }
+    results.innerHTML = matchingCities.map(([key, city]) => `
+        <button class="map-search-result map-search-city" type="button" data-search-city="${escapeHtml(key)}">
+            <strong>${escapeHtml(city.name)}</strong>
+            <span>Település · ${city.places.length} hely</span>
+        </button>`).join("") + matchingPlaces.map(place => `
+        <button class="map-search-result" type="button" data-search-place-id="${place.id}">
+            <strong>${escapeHtml(place.name)} ${getNewPlaceBadge(place)}</strong>
+            <span class="vm-list-city"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>${escapeHtml(place.city || place.address)}</span></span>
+        </button>`).join("");
+}
 
-	const matchingPlaces = getBrowseablePlaces()
-		.filter((place) => place.searchText.includes(searchText))
-		.slice(0, 10);
-
-	results.classList.remove("hidden");
-	if (matchingPlaces.length === 0) {
-		results.innerHTML = `<div class="map-search-empty">Nincs találat.</div>`;
-		return;
-	}
-
-	results.innerHTML = matchingPlaces
-		.map((place) => `
-			<button class="map-search-result" type="button" data-search-place-id="${place.id}">
-				<strong>${escapeHtml(place.name)}</strong>
-				<span>${escapeHtml(place.city || place.address)}</span>
-			</button>
-		`)
-		.join("");
+function selectCityFromSearch(key) {
+    const city = getCitySearchGroups().get(key);
+    if (!city) return;
+    closePlaceDetails();
+    closeTransientPanels();
+    placeSearchInput.value = desktopPlaceSearchInput.value = city.name;
+    for (const results of [placeSearchResults, desktopPlaceSearchResults]) {
+        results.innerHTML = "";
+        results.classList.add("hidden");
+    }
+    clearActiveFilters();
+    const bounds = L.latLngBounds(city.places.map(place => [place.latitude, place.longitude]));
+    map.invalidateSize();
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14, animate: true });
+    trackAnalyticsEvent("search_city_open", { city: city.name });
 }
 
 function selectPlaceFromSearch(placeId) {
@@ -1267,11 +1354,12 @@ function getListPlaces() {
 			return false;
 		}
 
-		return !searchText || place.searchText.includes(searchText);
+		return Number.isFinite(placeSearchRank(place, normalizeSearchText(searchText)));
 	});
 
 	return filteredPlaces.sort((a, b) => {
-		if (sortMode === "city") {
+		if (sortMode === "newest") return (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0) || a.name.localeCompare(b.name,"hu");
+        if (sortMode === "city") {
 			const cityCompare = (a.city || "").localeCompare(b.city || "", "hu");
 			return cityCompare || a.name.localeCompare(b.name, "hu");
 		}
@@ -1280,6 +1368,41 @@ function getListPlaces() {
 	});
 }
 
+// Independent place statuses, cached marker icons by category and bitmask.
+function placeFlags(place) {
+    const age = Date.now() - Date.parse(place.createdAt);
+    const fresh = !place.isEventOnly && Number.isFinite(age) && age >= 0 && age < 30 * 86400000;
+    return (fresh ? 1 : 0) | (window.vmOwnPlaceFlags?.(place.id) || 0);
+}
+function markerBadges(flags) {
+    return `${flags & 1 ? '<span class="vm-marker-status vm-status-new" title="Új hely">ÚJ</span>' : ''}${flags & 2 ? '<span class="vm-marker-status vm-status-bucket" title="Bakancslistán"><svg class="vm-boot-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h8v8l3 3h4a3 3 0 0 1 3 3v3H3v-6l1-4V3Z M3 17h19 M8 7h4 M8 10h4 M10 13h4"/></svg></span>' : ''}${flags & 4 ? '<span class="vm-marker-status vm-status-visited" title="Bejárva">✓</span>' : ''}`;
+}
+function getNewPlaceBadge(place) {
+    return placeFlags(place) & 1 ? '<small class="vm-new-place-badge">ÚJ</small>' : '';
+}
+function listStatusBadges(place) {
+    const f = placeFlags(place);
+    return f ? `<div class="vm-list-statuses">${getNewPlaceBadge(place)}${f & 2 ? '<small class="vm-list-bucket"><svg class="vm-boot-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h8v8l3 3h4a3 3 0 0 1 3 3v3H3v-6l1-4V3Z M3 17h19 M8 7h4 M8 10h4 M10 13h4"/></svg> Bakancslistán</small>' : ''}${f & 4 ? '<small class="vm-list-visited">✓ Bejárva</small>' : ''}</div>` : '';
+}
+function refreshStatusMarkers() {
+    let changed = false;
+    for (const [id, marker] of markerByPlaceId) {
+        const place = placeById.get(id);
+        if (!place) continue;
+        const icon = getCategoryMarkerIcon(place);
+        const fresh = Boolean(placeFlags(place) & 1);
+        if (marker.options.vmNew !== fresh) changed = true;
+        marker.options.vmNew = fresh;
+        if (marker.options.icon !== icon) marker.setIcon(icon);
+    }
+    if (changed) markerLayer.refreshClusters();
+}
+setInterval(() => { refreshStatusMarkers(); applyFilters(); renderPlaceList(); }, 60000);
+
+let vmReviewSummaries=new Map();
+let vmReviewSummaryRequest=0;
+function vmListReviewText(id){const r=vmReviewSummaries.get(Number(id));return r?`★ ${Number(r.average).toLocaleString('hu-HU',{minimumFractionDigits:1,maximumFractionDigits:1})} (${Number(r.count)})`:'';}
+window.vmLoadReviewSummaries=async()=>{const token=++vmReviewSummaryRequest;const {data,error}=await supabaseClient.rpc('vasti_review_summaries');if(error||token!==vmReviewSummaryRequest)return;vmReviewSummaries=new Map((data||[]).map(r=>[Number(r.place_id),r]));placesListView.querySelectorAll('[data-list-review]').forEach(el=>{el.textContent=vmListReviewText(el.dataset.listReview);el.hidden=!el.textContent;});};
 function getListPlaceCardHtml(place) {
 	const category = place.categories[0] || "Hely";
 	const image = place.thumbnail
@@ -1292,9 +1415,11 @@ function getListPlaceCardHtml(place) {
 			<div class="list-place-image">${image}</div>
 			<div class="list-place-copy">
 				<strong>${escapeHtml(place.name)}</strong>
-				<span>${escapeHtml(place.city || place.address)}</span>
+				<div class="vm-list-location-row"><span class="vm-list-city"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>${escapeHtml(place.city || place.address)}</span></span>
+                <span class="vm-list-review" data-list-review="${Number(place.id)}" ${vmListReviewText(place.id)?"":"hidden"}>${vmListReviewText(place.id)}</span></div>
+                ${listStatusBadges(place)}
 				<div class="list-place-meta">
-					<small>${escapeHtml(category)}</small>
+					<small class="vm-list-category"><span aria-hidden="true">${escapeHtml((CATEGORY_MARKER_CONFIG[category] || DEFAULT_MARKER_CONFIG).symbol)}</span> ${escapeHtml(category)}</small>
 					${freeBadge}
 				</div>
 			</div>
@@ -1333,7 +1458,8 @@ function renderPlaceList({ resetScroll = false } = {}) {
 	currentListPlaces = getListPlaces();
 	// A listához nincs szükség részletes helyadatokra; ne előtöltsük őket.
 	listRenderedCount = 0;
-	listResultsCount.textContent = `${currentListPlaces.length} hely`;
+	listResultsCount.textContent = `${currentListPlaces.length} találat`;
+    vmSyncListSheet();
 
 	if (resetScroll) {
 		placesListView.scrollTop = 0;
@@ -1378,6 +1504,7 @@ function setListOpen(isOpen) {
 
 	if (isOpen) {
 		trackAnalyticsEvent("list_open");
+        window.vmLoadReviewSummaries();
 		setMobileMenuOpen(false);
 		setDesktopEventsOpen(false);
 		if (isMobile()) {
@@ -1399,6 +1526,7 @@ function getMonthlyEvents(referenceDate) {
 	const occurrences = [];
 
 	events.forEach((event) => {
+ if(vmExact(event)){const month= `${year}-${String(monthNumber).padStart(2,"0")}`;if(vmActive(event)&&event.startDate.slice(0,7)<=month&&event.endDate.slice(0,7)>=month)occurrences.push({...event,occurrenceDate:vmDate(event.startDate),sortDay:vmDate(event.startDate).getDate()});return;}
 		if (event.recurrenceType === "monthly_rule") {
 			const occurrenceDate = getNthWeekdayDate(
 				year,
@@ -1498,6 +1626,7 @@ function hasPastMonthlyOccurrences(referenceDate = new Date()) {
 }
 
 function getEventDateLabel(event) {
+ if(vmExact(event)){const f=d=>new Intl.DateTimeFormat("hu-HU",{year:"numeric",month:"short",day:"numeric"}).format(vmDate(d));return f(event.startDate)+(event.startDate!==event.endDate?" – "+f(event.endDate):"");}
 	if (event.recurrenceType === "monthly_rule" && event.occurrenceDate) {
 		return formatOccurrenceDate(event.occurrenceDate);
 	}
@@ -1505,6 +1634,7 @@ function getEventDateLabel(event) {
 }
 
 function getEventRecurrenceLabel(event) {
+ if(vmExact(event))return event.recurrenceType==="single"?"Egynapos":"Időszakos";
 	return event.recurrenceType === "monthly_rule" ? "Havi szabály" : "Évente";
 }
 
@@ -1534,6 +1664,7 @@ function getEventTimingBadge(event) {
 }
 
 function getEventDateBadge(event) {
+ if(vmExact(event))return `<div class="event-date-badge vm-exact-badge"><strong>${vmDate(event.startDate).getDate()}</strong><span>${new Intl.DateTimeFormat("hu-HU",{month:"short"}).format(vmDate(event.startDate))}</span></div>`;
 	if (event.recurrenceType === "monthly_rule" && event.occurrenceDate) {
 		return `
 			<div class="event-date-badge monthly">
@@ -1562,7 +1693,7 @@ function getEventCardHtml(event) {
 		? `<span class="event-place">📍 ${escapeHtml(placeLabel)}</span>`
 		: `<span class="event-place muted">Nincs térképes hely kapcsolva</span>`;
 	const timingBadge = getEventTimingBadge(event);
-	const typeClass = event.recurrenceType === "monthly_rule" ? "monthly" : "annual";
+	const typeClass = vmExact(event)?"vm-exact":event.recurrenceType === "monthly_rule" ? "monthly" : "annual";
 
 	return `
 		<article class="event-card ${typeClass}">
@@ -1576,104 +1707,33 @@ function getEventCardHtml(event) {
 					</div>
 					<h4>${escapeHtml(event.title)}</h4>
 					${ruleHtml}
-					${description}
 					${locationHint}
 				</div>
 			</button>
-			${event.website ? `<a class="event-link" href="${escapeHtml(event.website)}" target="_blank" rel="noopener noreferrer">Weboldal ↗</a>` : ""}
+			
 		</article>
 	`;
 }
 
-function renderEventSection(title, subtitle, eventsToRender, type) {
-	if (eventsToRender.length === 0) {
-		return "";
-	}
-
-	return `
-		<section class="event-group ${type}">
-			<div class="event-group-heading">
-				<div>
-					<span class="event-group-kicker">${escapeHtml(title)}</span>
-					${subtitle ? `<small>${escapeHtml(subtitle)}</small>` : ""}
-				</div>
-				<span class="event-group-count">${eventsToRender.length}</span>
-			</div>
-			<div class="event-group-list">
-				${eventsToRender.map(getEventCardHtml).join("")}
-			</div>
-		</section>
-	`;
+const vmGroupState = new Map();
+function renderEventSection(title, subtitle, items, type){if(!items.length)return "";const open=vmGroupState.get(type)??["upcoming","running"].includes(type);return `<details class="event-group ${type}" data-vm-group="${type}" ${open?"open":""}><summary class="event-group-heading"><span class="event-group-kicker">${title}</span><span class="event-group-count">${items.length}</span></summary><div class="event-group-list">${items.map(getEventCardHtml).join("")}</div></details>`;}
+function getEventDisplayGroups(referenceDate=new Date()){
+ const running=monthlyEvents.filter(vmRunning);
+ const exactSoon=events.filter(e=>vmActive(e)&&!vmRunning(e)&&getDaysUntil(vmDate(e.startDate),referenceDate)<=5).map(e=>({...e,occurrenceDate:vmDate(e.startDate)}));
+ upcomingEvents=[...getUpcomingRecurringEvents(referenceDate,5),...exactSoon].sort((a,b)=>a.occurrenceDate-b.occurrenceDate);
+ const ids=new Set([...upcomingEvents,...running].map(e=>e.id));
+ return {upcomingEvents,running,exact:monthlyEvents.filter(e=>vmExact(e)&&!ids.has(e.id)).sort((a,b)=>a.startDate.localeCompare(b.startDate)),annualEvents:monthlyEvents.filter(e=>e.recurrenceType==="yearly"),recurringEvents:monthlyEvents.filter(e=>e.recurrenceType==="monthly_rule"&&!ids.has(e.id))};
 }
-
-function getEventDisplayGroups(referenceDate = new Date()) {
-	const annualEvents = monthlyEvents.filter((event) => event.recurrenceType === "yearly");
-	upcomingEvents = getUpcomingRecurringEvents(referenceDate, 5);
-
-	const upcomingIds = new Set(upcomingEvents.map((event) => event.id));
-	const recurringEvents = monthlyEvents.filter((event) => (
-		event.recurrenceType === "monthly_rule" && !upcomingIds.has(event.id)
-	));
-
-	return { annualEvents, recurringEvents, upcomingEvents };
+function renderMonthlyEvents(){
+ const groups=getEventDisplayGroups();const count=Object.values(groups).reduce((n,a)=>n+a.length,0);desktopEventsTitle.textContent=getMonthTitle();desktopEventCount.textContent=count;mobileEventCount.textContent=count;
+ const scroll=desktopEventsList.scrollTop;
+ desktopEventsList.querySelectorAll("details[data-vm-group]").forEach(d=>vmGroupState.set(d.dataset.vmGroup,d.open));
+ desktopEventsList.innerHTML=`<label class="vm-event-filter"><input type="checkbox" ${vmMarkersVisible?"checked":""}> Eseménymarkerek a térképen</label>`+[renderEventSection("Hamarosan","",groups.upcomingEvents,"upcoming"),renderEventSection("Jelenleg zajlik","",groups.running,"running"),renderEventSection("Egyszeri és időszakos","",groups.exact,"exact"),renderEventSection("Éves programok","",groups.annualEvents,"annual"),renderEventSection("Havonta ismétlődő","",groups.recurringEvents,"monthly")].join("")+(count?"":'<div class="panel-empty-state small">Nincs további esemény ebben a hónapban.</div>');
+ desktopEventsList.querySelector(".vm-event-filter input").addEventListener("change",e=>{vmMarkersVisible=e.target.checked;vmRenderMarkers();});desktopEventsList.scrollTop=scroll;
 }
-
-function renderEventCards(target, groups) {
-	const { annualEvents, recurringEvents, upcomingEvents: soonEvents } = groups;
-	const pastRecurring = hasPastMonthlyOccurrences();
-
-	if (annualEvents.length === 0 && recurringEvents.length === 0 && soonEvents.length === 0) {
-		target.innerHTML = pastRecurring
-			? `
-				<div class="panel-empty-state small monthly-finished">
-					<strong>Ebben a hónapban nincs több ismétlődő alkalom.</strong>
-					<span>A következő havi időpontok a következő hónapban jelennek meg.</span>
-				</div>
-			`
-			: `
-				<div class="panel-empty-state small">
-					<strong>Nincs esemény ebben a hónapban.</strong>
-				</div>
-			`;
-		return;
-	}
-
-	const recurringFallback = recurringEvents.length === 0 && pastRecurring && soonEvents.length === 0
-		? `
-			<section class="event-group monthly">
-				<div class="event-group-heading">
-					<div>
-						<span class="event-group-kicker">Havonta ismétlődő</span>
-						<small>Ebben a hónapban</small>
-					</div>
-				</div>
-				<div class="panel-empty-state small monthly-finished">
-					<strong>Ebben a hónapban nincs több alkalom.</strong>
-				</div>
-			</section>
-		`
-		: "";
-
-	target.innerHTML = [
-		renderEventSection("Hamarosan", "Következő 5 nap", soonEvents, "upcoming"),
-		renderEventSection("Éves programok", "Aktuális időszakok", annualEvents, "annual"),
-		renderEventSection("Havonta ismétlődő", "Ebben a hónapban", recurringEvents, "monthly"),
-		recurringFallback
-	].join("");
-}
-
-function renderMonthlyEvents() {
-	const title = getMonthTitle();
-	const groups = getEventDisplayGroups(new Date());
-	const visibleEventCount = groups.annualEvents.length + groups.recurringEvents.length + groups.upcomingEvents.length;
-
-	desktopEventsTitle.textContent = title;
-	desktopEventCount.textContent = visibleEventCount;
-	mobileEventCount.textContent = visibleEventCount;
-	renderEventCards(desktopEventsList, groups);
-}
-
+let vmLastDay=vmToday();setInterval(()=>{const day=vmToday();if(day!==vmLastDay){vmLastDay=day;monthlyEvents=getMonthlyEvents(vmDate(day));renderMonthlyEvents();vmRenderMarkers();if(activeEventId&&!events.some(e=>e.id===activeEventId&&(!vmExact(e)||vmActive(e))))clearEventFocusMarker();}},15000);
 function getEventDetailsDateHtml(event) {
+ if(vmExact(event))return `<p>${escapeHtml(getEventDateLabel(event))}</p>`;
 	if (event.recurrenceType === "monthly_rule") {
 		const rule = getMonthlyRuleLabel(event.recurrenceOrdinal, event.recurrenceWeekday);
 		const occurrence = event.occurrenceDate ? formatOccurrenceDate(event.occurrenceDate) : "";
@@ -1704,7 +1764,7 @@ function openEventDetails(event, place = null) {
 	document.body.classList.add("details-open");
 
 	if (isMobilePortrait()) {
-		detailsPanel.classList.remove("expanded");
+		detailsPanel.classList.remove("expanded", "vm-sheet-middle");
 		detailsSheetProgress = 0;
 		detailsBackdrop.classList.remove("open");
 		detailsBackdrop.setAttribute("aria-hidden", "true");
@@ -1777,7 +1837,7 @@ function openEventDetails(event, place = null) {
 }
 
 function focusEvent(eventId) {
-	const event = [...upcomingEvents, ...monthlyEvents].find((item) => item.id === Number(eventId));
+	const event = [...upcomingEvents, ...monthlyEvents, ...events.filter(vmActive)].find((item) => item.id === Number(eventId));
 	if (!event) {
 		return;
 	}
@@ -1786,7 +1846,7 @@ function focusEvent(eventId) {
 	setMobileMenuOpen(false);
 	setListOpen(false);
 	setDesktopEventsOpen(false);
-	showEventFocusMarker(event, place);
+	if(vmExact(event))clearEventFocusMarker();else showEventFocusMarker(event, place);
 	openEventDetails(event, place);
 }
 
@@ -1810,6 +1870,23 @@ function setDesktopEventsOpen(isOpen) {
 }
 
 // Panels
+function vmListSheetActive() {
+ return matchMedia('(max-width:768px) and (orientation:portrait)').matches && listPanel.classList.contains('open') && filterPanel.classList.contains('mobile-open');
+}
+function vmSyncListSheet() {
+ const active=vmListSheetActive();
+ const count=listSelectedCategories.size+listSelectedPriceLevels.size+(listFreeOnly?1:0);
+ const button=document.getElementById('vmListSheetButton');
+ if(button){button.textContent=count?`Szűrők (${count})`:'Szűrők';button.setAttribute('aria-expanded',String(active));}
+ if(!active)return;
+ filterPanel.querySelectorAll('[data-category-filter],[data-price-level],[data-free-filter]').forEach(b=>{
+ const on=b.hasAttribute('data-category-filter')?listSelectedCategories.has(b.dataset.categoryFilter):b.hasAttribute('data-price-level')?listSelectedPriceLevels.has(b.dataset.priceLevel):listFreeOnly;
+ b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+ });
+ priceFilterSection.classList.toggle('hidden',!listSelectedCategories.has('Kajálda'));
+ activeFilterCount.textContent=count?`${count} aktív`:'Mind';
+ filterResultsCount.textContent=`${getListPlaces().length} hely`;
+}
 function setMobileMenuOpen(isOpen) {
 	if (!isMobile() && isOpen) {
 		return;
@@ -1821,23 +1898,25 @@ function setMobileMenuOpen(isOpen) {
 
 	if (isOpen) {
 		trackAnalyticsEvent("filter_open");
-		setListOpen(false);
+		if (!vmListSheetActive()) setListOpen(false);
 		setDesktopEventsOpen(false);
 		closePlaceDetails();
 	}
 
 	if (!isOpen) {
 		placeSearchResults.classList.add("hidden");
+        syncFilterControls(); updateResultSummary();
 	}
-
+    vmSyncListSheet();
 	updateUiBackdrop();
 }
 
 function updateUiBackdrop() {
+	const mobilePages = window.matchMedia("(max-width:768px) and (orientation:portrait)").matches;
 	const shouldShow = isMobile() && (
 		filterPanel.classList.contains("mobile-open") ||
-		listPanel.classList.contains("open") ||
-		desktopEventsPanel.classList.contains("open")
+		(!mobilePages && (listPanel.classList.contains("open") ||
+		desktopEventsPanel.classList.contains("open")))
 	);
 
 	uiBackdrop.classList.toggle("open", shouldShow);
@@ -1853,7 +1932,9 @@ function closeTransientPanels() {
 // Details
 function getMobileSheetMetrics() {
 	const viewportHeight = getStableViewportHeight();
-	const expandedHeight = Math.max(SHEET_COLLAPSED_HEIGHT, viewportHeight - SHEET_TOP_GAP);
+	const top = document.querySelector(".mobile-topbar")?.getBoundingClientRect().height || SHEET_TOP_GAP;
+	const bottom = document.getElementById("vmMobileNav")?.getBoundingClientRect().height || 66;
+	const expandedHeight = Math.max(SHEET_COLLAPSED_HEIGHT, viewportHeight - top - bottom);
 
 	return {
 		expandedHeight,
@@ -1905,7 +1986,9 @@ function clearDetailsDragStyles() {
 }
 
 function settleDetailsPanel(expanded) {
-	detailsSheetProgress = expanded ? 1 : 0;
+	const level = expanded ? 1 : 0;
+	detailsSheetProgress = level;
+	detailsPanel.classList.remove("vm-sheet-middle");
 	detailsPanel.classList.remove("dragging", "drag-ready");
 	detailsPanel.classList.toggle("expanded", expanded);
 	detailsDragHintText.textContent = "Húzd fel a részletekhez";
@@ -2023,6 +2106,14 @@ function getFreeEntryHtml(place) {
 	return blocks.join("");
 }
 
+function formatVisitDuration(min, max) {
+ const fmt = n => n < 60 ? `${n} perc` : `${Math.floor(n/60)} óra${n%60 ? ` ${n%60} perc` : ""}`;
+ if (min == null && max == null) return "";
+ if (min == null || max == null || min === max) return fmt(min ?? max);
+ if (max < 60) return `${min}–${max} perc`;
+ if (min >= 60 && min%60 === 0 && max%60 === 0) return `${min/60}–${max/60} óra`;
+ return `${fmt(min)} – ${fmt(max)}`;
+}
 function openPlaceDetails(placeId, options = {}) {
 	const place = getPlaceById(placeId);
 	if (!place) {
@@ -2059,14 +2150,15 @@ function openPlaceDetails(placeId, options = {}) {
 	setMobileMenuOpen(false);
 	setDesktopEventsOpen(false);
 
+	const preserveSheet = options.skipTracking && detailsPanel.dataset.placeId === String(place.id) && detailsPanel.classList.contains("open");
 	detailsPanel.dataset.placeId = String(place.id);
 	detailsPanel.dataset.eventId = "";
 	detailsPanel.classList.add("open");
 	detailsPanel.setAttribute("aria-hidden", "false");
 	document.body.classList.add("details-open");
 
-	if (isMobilePortrait()) {
-		detailsPanel.classList.remove("expanded");
+	if (isMobilePortrait() && !preserveSheet) {
+		detailsPanel.classList.remove("expanded", "vm-sheet-middle");
 		detailsSheetProgress = 0;
 		detailsBackdrop.classList.remove("open");
 		detailsBackdrop.setAttribute("aria-hidden", "true");
@@ -2093,14 +2185,22 @@ function openPlaceDetails(placeId, options = {}) {
 		`
 		: "";
 
+	// Google Maps directions: use the stored marker coordinates as the destination.
+	const hasDirections = Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
+		&& Math.abs(place.latitude) <= 90 && Math.abs(place.longitude) <= 180;
+	const directionsUrl = hasDirections
+		? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${place.latitude},${place.longitude}`)}`
+		: "";
+
 	detailsContent.innerHTML = `
 		<div class="details-summary">
 			${getPlaceImageHtml(place)}
 			<div class="details-summary-text">
 				<span class="details-city">${escapeHtml(place.city || "Hely")}</span>
-				<h2>${escapeHtml(place.name)}</h2>
+				<h2>${escapeHtml(place.name)} ${getNewPlaceBadge(place)}</h2>
 				<div class="category-list">${categoryTags}</div>
                 <div id="vmPlaceMarkActions" data-place-id="${Number(place.id)}"></div>
+                ${!place.isEventOnly ? `<div id="vmReviewQuick" hidden></div>` : ""}
 			</div>
 		</div>
 
@@ -2109,6 +2209,11 @@ function openPlaceDetails(placeId, options = {}) {
 			<section class="info-block">
 				<h3>Cím</h3>
 				<p>${escapeHtml(place.address)}</p>
+                <div class="vm-place-share-actions">
+                    ${directionsUrl ? `<a class="vm-directions-link" href="${escapeHtml(directionsUrl)}" target="_blank" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 19-9-9 19-2-8-8-2Z"/></svg><span>Útvonaltervezés</span><span aria-hidden="true">↗</span></a>` : ""}
+                    <button type="button" class="vm-place-share" data-share-place="${Number(place.id)}" aria-label="Hely megosztása" title="Hely megosztása"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4m-6.6 7 6.6 4"/></svg></button>
+                    <span class="vm-share-status" role="status" aria-live="polite"></span>
+                </div>
 			</section>
 
 			${priceHtml ? `<section class="info-block"><h3>Árkategória</h3>${priceHtml}</section>` : ""}
@@ -2133,7 +2238,11 @@ function openPlaceDetails(placeId, options = {}) {
 				<p>${place.openingSchedule ? formatOpeningSchedule(place.openingSchedule) : escapeHtml(place.openingHours)}</p>
 			</section>
 
+            ${!place.isEventOnly && (place.visitMin != null || place.visitMax != null) ? `<section class="vm-visit-duration"><span class="vm-visit-icon" aria-hidden="true">◷</span><div><strong>Várható látogatási idő</strong><div>${escapeHtml(formatVisitDuration(place.visitMin, place.visitMax))}</div></div></section>` : ""}
 			${websiteHtml}
+            ${!place.isEventOnly ? `<section id="vmReviews" class="vm-reviews" data-place-id="${Number(place.id)}" hidden></section>` : ""}
+            ${place.lastVerifiedOn && !place.isEventOnly ? `<p class="vm-verification-date">Adatok utolsó ellenőrzése: ${escapeHtml(new Date(place.lastVerifiedOn+"T12:00:00").toLocaleDateString("hu-HU",{year:"numeric",month:"long",day:"numeric"}))}</p>` : ""}
+            ${!place.isEventOnly ? `<section id="vmPlaceReport" class="vm-place-report" data-place-id="${Number(place.id)}" hidden></section>` : ""}
 		</div>
 	`;
 
@@ -2143,9 +2252,58 @@ function openPlaceDetails(placeId, options = {}) {
 	}
 }
 
+// Place sharing: stable public URL, independent of filters and profile state.
+function getPlaceShareUrl(placeId) {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("place", String(placeId));
+    return url.href;
+}
+
+async function sharePlace(button) {
+    const place = getPlaceById(button.dataset.sharePlace);
+    if (!place) return;
+    const url = getPlaceShareUrl(place.id);
+    const status = button.parentElement.querySelector(".vm-share-status");
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = "";
+    try {
+        if (window.matchMedia("(pointer: coarse)").matches && typeof navigator.share === "function") {
+            try {
+                await navigator.share({ title: place.name, url });
+                return;
+            } catch (error) {
+                if (error.name === "AbortError") return;
+            }
+        }
+        try {
+            await navigator.clipboard.writeText(url);
+            status.textContent = "Link másolva!";
+        } catch {
+            window.prompt("Másold ki a hely linkjét:", url);
+        }
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function openSharedPlace() {
+    const id = new URLSearchParams(window.location.search).get("place");
+    if (id === null) return false;
+    const place = /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) ? getPlaceById(id) : null;
+    if (!place) {
+        window.alert("A megosztott hely nem érhető el.");
+        return false;
+    }
+    focusPlace(place, true);
+    return true;
+}
+
 function closePlaceDetails() {
 	detailsSheetProgress = 0;
-	detailsPanel.classList.remove("dragging", "drag-ready", "expanded", "open");
+	detailsPanel.classList.remove("dragging", "drag-ready", "expanded", "vm-sheet-middle", "open");
 	detailsPanel.setAttribute("aria-hidden", "true");
 	document.body.classList.remove("details-open");
 	detailsDragHintText.textContent = "Húzd fel a részletekhez";
@@ -2327,22 +2485,12 @@ function finishDetailsDrag(event) {
 		suppressDetailsClick = false;
 	}, 120);
 
-	if (Math.abs(deltaY) < DRAG_TAP_THRESHOLD) {
-		detailsDragStartedExpanded ? collapsePlaceDetails() : expandPlaceDetails();
-		return;
-	}
-
-	if (!detailsDragStartedExpanded && deltaY > DRAG_CLOSE_THRESHOLD) {
-		closePlaceDetails();
-		return;
-	}
-
-	if (detailsDragStartedExpanded) {
-		detailsSheetProgress <= DRAG_COLLAPSE_SNAP ? collapsePlaceDetails() : expandPlaceDetails();
-		return;
-	}
-
-	detailsSheetProgress >= DRAG_EXPAND_SNAP ? expandPlaceDetails() : collapsePlaceDetails();
+	if (event.type === "pointercancel") { settleDetailsPanel(detailsDragStartedExpanded); return; }
+	if (Math.abs(deltaY) < DRAG_TAP_THRESHOLD) { settleDetailsPanel(!detailsDragStartedExpanded); return; }
+	if (!detailsDragStartedExpanded && deltaY > DRAG_CLOSE_THRESHOLD) { closePlaceDetails(); return; }
+	const next = deltaY < -45 ? true : deltaY > 45 ? false : detailsDragStartedExpanded;
+	settleDetailsPanel(next);
+	if (!next) detailsPanel.scrollTop = 0;
 }
 
 // A címke csak akkor jelenjen meg ismét, ha az egér elhagyta az ikont.
@@ -2385,18 +2533,18 @@ function handleFilterClick(event) {
 
 	const categoryButton = event.target.closest("[data-category-filter]");
 	if (categoryButton) {
-		toggleCategory(categoryButton.dataset.categoryFilter);
+		if(vmListSheetActive()) {toggleListCategory(categoryButton.dataset.categoryFilter);vmSyncListSheet();} else toggleCategory(categoryButton.dataset.categoryFilter);
 		return;
 	}
 
 	const priceButton = event.target.closest("[data-price-level]");
 	if (priceButton) {
-		togglePriceLevel(priceButton.dataset.priceLevel);
+		if(vmListSheetActive()) {toggleListPriceLevel(priceButton.dataset.priceLevel);vmSyncListSheet();} else togglePriceLevel(priceButton.dataset.priceLevel);
 		return;
 	}
 
 	if (event.target.closest("[data-free-filter]")) {
-		toggleFreeOnly();
+		if(vmListSheetActive()) {toggleListFreeOnly();vmSyncListSheet();} else toggleFreeOnly();
 	}
 }
 
@@ -2411,7 +2559,9 @@ desktopPlaceSearchInput.addEventListener("input", ()=>{if(document.body.classLis
 
 [[placeSearchInput, placeSearchResults], [desktopPlaceSearchInput, desktopPlaceSearchResults]].forEach(([input, results]) => {
 	results.addEventListener("click", (event) => {
-		const resultButton = event.target.closest("[data-search-place-id]");
+		const cityButton = event.target.closest("[data-search-city]");
+        if (cityButton) { selectCityFromSearch(cityButton.dataset.searchCity); return; }
+        const resultButton = event.target.closest("[data-search-place-id]");
 		if (resultButton) {
 			selectPlaceFromSearch(Number(resultButton.dataset.searchPlaceId));
 		}
@@ -2480,7 +2630,7 @@ desktopEventsList.addEventListener("click", (event) => {
 	}
 });
 
-uiBackdrop.addEventListener("click", closeTransientPanels);
+uiBackdrop.addEventListener("click", ()=>{if(vmListSheetActive())setMobileMenuOpen(false);else closeTransientPanels();});
 closeDetailsButton.addEventListener("click", closePlaceDetails);
 
 detailsPanel.addEventListener("pointerdown", startDetailsDrag);
@@ -2488,9 +2638,47 @@ detailsPanel.addEventListener("pointermove", moveDetailsDrag);
 detailsPanel.addEventListener("pointerup", finishDetailsDrag);
 detailsPanel.addEventListener("pointercancel", finishDetailsDrag);
 
+// A teljes adatlap tetején a lefelé húzás átveszi a panel mozgatását.
+let sheetTouch = null;
+detailsPanel.addEventListener("touchstart", e => {
+    sheetTouch = null;
+    if (!isMobilePortrait() || !detailsPanel.classList.contains("expanded") || e.touches.length !== 1 || e.target.closest("#detailsDragZone,button,a,input,select,textarea")) return;
+    sheetTouch = { y:e.touches[0].clientY, x:e.touches[0].clientX, active:false };
+}, {passive:true});
+detailsPanel.addEventListener("touchmove", e => {
+    if (!sheetTouch || e.touches.length !== 1) return;
+    const t=e.touches[0];
+    if (!sheetTouch.active) {
+        if (detailsPanel.scrollTop > 1 || t.clientY < sheetTouch.y) { sheetTouch.y=t.clientY; sheetTouch.x=t.clientX; return; }
+        if (t.clientY-sheetTouch.y < 8 || Math.abs(t.clientX-sheetTouch.x)>t.clientY-sheetTouch.y || !e.cancelable) return;
+        sheetTouch.active=true;
+        detailsPanel.classList.add("dragging");
+    }
+    if (e.cancelable) e.preventDefault();
+    sheetTouch.delta=Math.max(0,t.clientY-sheetTouch.y);
+    applyDetailsSheetProgress(1-sheetTouch.delta/getMobileSheetMetrics().travel);
+}, {passive:false});
+function endSheetTouch(e) {
+    if (!sheetTouch) return;
+    const gesture=sheetTouch; sheetTouch=null;
+    if (!gesture.active) return;
+    const collapse=e.type!=="touchcancel" && gesture.delta>45;
+    settleDetailsPanel(!collapse);
+    if (collapse) detailsPanel.scrollTop=0;
+}
+detailsPanel.addEventListener("touchend",endSheetTouch);
+detailsPanel.addEventListener("touchcancel",endSheetTouch);
+
+
 detailsContent.addEventListener("click", (event) => {
 	if (suppressDetailsClick) {
 		event.preventDefault();
+		return;
+	}
+
+	const shareButton = event.target.closest("button[data-share-place]");
+	if (shareButton) {
+		void sharePlace(shareButton);
 		return;
 	}
 
@@ -2559,8 +2747,9 @@ document.addEventListener("keydown", (event) => {
 		closeImageLightbox();
 		return;
 	}
+	if (vmListSheetActive()) {setMobileMenuOpen(false);return;}
 	if (listPanel.classList.contains("open")) {
-		setListOpen(false);
+		if (!isMobilePortrait()) setListOpen(false);
 		return;
 	}
 	if (filterPanel.classList.contains("mobile-open")) {
@@ -2568,7 +2757,7 @@ document.addEventListener("keydown", (event) => {
 		return;
 	}
 	if (desktopEventsPanel.classList.contains("open")) {
-		setDesktopEventsOpen(false);
+		if (!isMobilePortrait()) setDesktopEventsOpen(false);
 		return;
 	}
 	if (detailsPanel.classList.contains("open")) {
@@ -2636,7 +2825,8 @@ async function initializeApp() {
 
 		map.invalidateSize();
 
-		if (!hasSeenOnboarding()) {
+		const openedSharedPlace = openSharedPlace();
+		if (!openedSharedPlace && !hasSeenOnboarding()) {
 			window.setTimeout(() => openOnboarding("first_visit"), 280);
 		}
 	} finally {
@@ -2649,10 +2839,11 @@ initializeApp();
 /* Profile integrations: reuse existing marker and list renderers. */
 window.vmGetPlaceById=(id)=>getPlaceById(Number(id));
 window.vmNavigateToPlace=(id)=>{const p=getPlaceById(Number(id));if(p)focusPlace(p,true)};
-window.vmRefreshVisitedFilter=()=>{applyFilters();renderPlaceList()};
+window.vmRefreshVisitedFilter=()=>{refreshStatusMarkers(); applyFilters();renderPlaceList()};
 
 // Desktop notification bell opens the published changelog.
 document.getElementById("desktopNewsButton")?.addEventListener("click",openChangelog);
+document.getElementById("mobileNewsButton")?.addEventListener("click",openChangelog);
 function vmCloseNews(event) {
  event?.preventDefault(); event?.stopPropagation();
  const overlay=document.getElementById('vmNewsOverlay');
@@ -2673,3 +2864,94 @@ document.getElementById('vmNewsOverlay')?.addEventListener('click',e=>{if(e.targ
 document.getElementById('vmDesktopEventsEdgeClose')?.addEventListener('click',()=>document.getElementById('desktopEventsClose')?.click());
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('vmNewsOverlay')?.hidden)vmCloseNews(e)});
+
+window.vmGetStatsPlaces=()=>vmStatsPlacesReady ? getBrowseablePlaces().map(p=>({id:p.id,city:p.city,categories:p.categories.map(c=>({name:c,symbol:(CATEGORY_MARKER_CONFIG[c]||DEFAULT_MARKER_CONFIG).symbol}))})) : null;
+
+// Refaktor 80: mobile navigation uses existing panel controllers.
+(() => {
+ const nav=document.getElementById('vmMobileNav'); if(!nav)return;
+ const profile=document.getElementById('vmProfileOverlay');
+ const count=document.getElementById('mobileEventCount');
+ const badge=document.getElementById('vmMobileNavCount');
+ const query=window.matchMedia('(max-width:768px) and (orientation:portrait)');
+ const sync=()=>{
+   nav.hidden=!query.matches;
+   const tab=!profile.hidden?'profile':listPanel.classList.contains('open')?'list':desktopEventsPanel.classList.contains('open')?'events':'map';
+   const page=query.matches?tab:'map';
+   if(query.matches)document.body.dataset.vmMobilePage=page;else delete document.body.dataset.vmMobilePage;
+   const mapElement=document.getElementById('map');
+   const mapHidden=query.matches&&page!=='map';
+   mapElement.inert=mapHidden;
+   if(mapHidden)mapElement.setAttribute('aria-hidden','true');else mapElement.removeAttribute('aria-hidden');
+   const dialog=profile.querySelector('.vm-dialog');
+   dialog.setAttribute('role',query.matches?'region':'dialog');
+   if(query.matches)dialog.removeAttribute('aria-modal');else dialog.setAttribute('aria-modal','true');
+   nav.querySelectorAll('[data-vm-tab]').forEach(b=>{if(b.dataset.vmTab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+   badge.textContent=count.textContent;badge.hidden=!(Number(count.textContent)>0);
+ };
+ nav.addEventListener('click',e=>{
+   const b=e.target.closest('[data-vm-tab]');if(!b)return;
+   if(b.getAttribute('aria-current')==='page')return;
+   if(!profile.hidden)document.getElementById('vmCloseProfile').click();
+   switch(b.dataset.vmTab){
+     case 'map':closeTransientPanels();closePlaceDetails();break;
+     case 'list':setListOpen(true);break;
+     case 'events':setDesktopEventsOpen(true);break;
+     case 'profile':closeTransientPanels();closePlaceDetails();document.querySelector('.mobile-topbar .vm-profile-trigger').click();break;
+   }sync();
+ });
+ const observer=new MutationObserver(sync);
+ observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+ observer.observe(profile,{attributes:true,attributeFilter:['hidden']});
+ observer.observe(count,{childList:true,characterData:true,subtree:true});
+ query.addEventListener('change',()=>{sync();updateUiBackdrop();});sync();
+})();
+
+// Refaktor 81: reuse the existing place/city search and selection logic.
+(() => {
+ const input=document.getElementById('vmMobileMapInput'), results=document.getElementById('vmMobileMapResults');
+ if(!input||!results)return;
+ const hide=()=>{results.classList.add('hidden');};
+ const render=debounce(()=>{if(document.activeElement===input)renderPlaceSearchResults(input,results);});
+ input.addEventListener('input',render);
+ input.addEventListener('focus',render);
+ const choose=button=>{
+   if(!button)return;
+   input.blur(); hide();
+   if(button.dataset.searchCity!==undefined)selectCityFromSearch(button.dataset.searchCity);
+   else selectPlaceFromSearch(Number(button.dataset.searchPlaceId));
+   input.value=placeSearchInput.value;
+ };
+ results.addEventListener('click',e=>choose(e.target.closest('[data-search-city],[data-search-place-id]')));
+ input.addEventListener('keydown',e=>{if(e.key==='Escape'){hide();input.blur();}if(e.key==='Enter'){e.preventDefault();choose(results.querySelector('button'));}});
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#vmMobileMapSearch'))hide();});
+ document.getElementById('vmMobileNav')?.addEventListener('click',hide);
+})();
+
+// Refaktor 82 – mobil szűrőlap, a meglévő szűrőállapotot használja.
+(() => {
+ const heading=filterPanel.querySelector('.mobile-menu-heading');
+ const controls=filterPanel.querySelector('.mobile-menu-controls');
+ const close=document.createElement('button'); close.type='button'; close.className='vm-sheet-close'; close.setAttribute('aria-label','Szűrők bezárása'); close.textContent='×'; heading.append(close);
+ const footer=document.createElement('div'); footer.className='vm-sheet-footer';
+ const reset=document.createElement('button'); reset.type='button'; reset.textContent='Törlés';
+ const done=document.createElement('button'); done.type='button'; done.textContent='Találatok megjelenítése';
+ footer.append(reset,done); filterPanel.append(footer);
+ const summary=filterPanel.querySelector('.filter-summary');
+ const queryLayout=matchMedia('(max-width:768px) and (orientation:portrait)');
+ const priceHeading=filterPanel.querySelector("#priceFilterSection > strong");
+ const syncLayout=()=>{
+   if(priceHeading) priceHeading.textContent=queryLayout.matches?"Kajálda – árkategória":"Árkategória";
+   if(queryLayout.matches){ footer.prepend(summary); }
+   else { controls.append(summary); }
+ };
+ queryLayout.addEventListener('change',syncLayout); syncLayout();
+ const label=document.createElement('span'); label.className='vm-mobile-filter-label'; label.textContent='Szűrők'; mobileMenuButton.append(label);
+ close.addEventListener('click',()=>setMobileMenuOpen(false)); done.addEventListener('click',()=>setMobileMenuOpen(false)); reset.addEventListener('click',()=>{if(vmListSheetActive()){listSelectedCategories.clear();listSelectedPriceLevels.clear();listFreeOnly=false;syncListFilterControls();renderPlaceList({resetScroll:true});vmSyncListSheet();}else clearActiveFilters();});
+ const query=matchMedia('(max-width:768px) and (orientation:portrait)');
+ const sync=()=>{ const open=filterPanel.classList.contains('mobile-open'); filterPanel.inert=query.matches&&!open; if(query.matches)filterPanel.setAttribute('aria-hidden',String(!open));else filterPanel.removeAttribute('aria-hidden'); };
+ new MutationObserver(sync).observe(filterPanel,{attributes:true,attributeFilter:['class']}); query.addEventListener('change',sync); sync();
+})();
+
+// Refaktor 84.1 – közös mobil szűrőfelület, külön meglévő listaállapot.
+(()=>{const b=document.createElement('button');b.type='button';b.id='vmListSheetButton';b.setAttribute('aria-controls','filterPanel');b.textContent='Szűrők';listFilterRow.after(b);b.addEventListener('click',()=>{listSearchInput.blur();setMobileMenuOpen(true);});vmSyncListSheet();})();

@@ -1,496 +1,461 @@
 <!DOCTYPE html>
+
 <html lang="hu">
-	<head>
-		<meta charset="UTF-8">
-		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<title>Térkép adminisztráció</title>
-		<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
-		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-		<link rel="stylesheet" href="admin.css?v=desktop16">
-	</head>
-	<body>
-		<main class="admin-page">
-			<!-- Login -->
-			<section id="loginSection" class="admin-card">
-				<h1>Adminisztrátori belépés</h1>
-				<p class="subtitle">Jelentkezz be a térkép szerkesztéséhez.</p>
-				<form id="loginForm">
-					<label for="email">E-mail-cím</label>
-					<input id="email" name="email" type="email" autocomplete="email" required>
-					<label for="password">Jelszó</label>
-					<input id="password" name="password" type="password" autocomplete="current-password" required>
-					<button id="loginButton" type="submit">Belépés</button>
-				</form>
-				<p id="loginMessage" class="message" aria-live="polite"></p>
-<a class="back-link" href="index.html">Vissza a térképhez</a>
-			</section>
-			<!-- Dashboard -->
-			<section id="dashboardSection" class="admin-card dashboard-card hidden">
-				<div class="dashboard-header">
-					<div>
-						<h1>Adminfelület</h1>
-						<p class="subtitle">Új nevezetesség hozzáadása a térképhez.</p>
-					</div>
-					<button id="logoutButton" class="secondary-button" type="button">Kijelentkezés</button>
-				</div>
-				<p id="userEmail" class="user-email"></p>
-                <div id="vmAdminOverview" class="vm-admin-overview" aria-label="Admin összesítés"><div><span>Publikált helyek</span><strong id="vmAdminPlaceCount">–</strong></div><div><span>Jóváhagyásra vár</span><strong id="vmAdminPendingCount">–</strong></div><div><span>Új visszajelzések</span><strong id="vmAdminFeedbackCount">–</strong></div></div>
-				<div class="admin-tabs">
-					<button id="placesTabButton" class="admin-tab active" type="button">Helyek</button>
-					<button id="vmUsersTabButton" class="admin-tab" type="button">Felhasználók</button>
-<button id="vmFeedbackTabButton" class="admin-tab" type="button">Visszajelzések</button>
-<button id="eventsTabButton" class="admin-tab" type="button">Események</button>
-					<button id="notificationsTabButton" class="admin-tab" type="button">Értesítések</button>
-<button id="changelogTabButton" class="admin-tab" type="button">Mi változott?</button>
-				</div>
-                <section id="vmAdminUsers" class="vm-admin-view hidden"><div class="vm-admin-view-head"><h2>Felhasználók</h2><p>Regisztrációk és jóváhagyások kezelése</p></div><div id="vmAdminUsersBody" class="vm-admin-items"></div></section>
-                <section id="vmAdminFeedback" class="vm-admin-view hidden"><div class="vm-admin-view-head"><h2>Visszajelzések</h2><p>Beérkezett problémák és helyajánlások</p></div><div id="vmAdminFeedbackBody" class="vm-admin-items"></div></section>
-				<!-- Places -->
-				<div id="placesAdminView" class="dashboard-grid">
-					<form id="placeForm" class="place-form">
-						<div id="editModeBanner" class="edit-mode-banner full-width hidden">
-							<strong>Szerkesztési mód</strong>
-							<span id="editModePlaceName"></span>
-						</div>
-						<div class="form-group full-width">
-							<label for="placeName">Nevezetesség neve *</label>
-							<input id="placeName" name="name" type="text" required>
-						</div>
-						<div class="form-group full-width">
-							<label for="placeAddress">Cím vagy helyszín *</label>
-							<div class="address-row">
-								<input id="placeAddress" name="address" type="text" placeholder="Például: 3300 Eger, Vár 1." required>
-								<button id="findLocationButton" class="secondary-button" type="button">Hely megkeresése</button>
-							</div>
-							<p id="locationMessage" class="field-message"></p>
-						</div>
-						<div class="form-group full-width">
-							<label for="city">Település *</label>
-							<input id="city" name="city" type="text" placeholder="Például: Szeged" required>
-							<p class="field-hint">A címkereső megpróbálja automatikusan kitölteni, de szükség esetén kézzel módosítható.</p>
-						</div>
-						<div class="form-group">
-							<label for="latitude">Szélességi koordináta *</label>
-							<input id="latitude" name="latitude" type="number" step="any" min="-90" max="90" required>
-						</div>
-						<div class="form-group">
-							<label for="longitude">Hosszúsági koordináta *</label>
-							<input id="longitude" name="longitude" type="number" step="any" min="-180" max="180" required>
-						</div>
-						<div class="form-group full-width">
-							<label>Pozíció ellenőrzése a térképen</label>
-							<p class="field-hint">Kattints a térképre, vagy húzd a jelölőt a pontos helyre.</p>
-							<div id="adminMap" class="admin-map" aria-label="A nevezetesség helyének ellenőrzése"></div>
-						</div>
-						<div class="form-group full-width">
-							<label for="website">Weboldal</label>
-							<input id="website" name="website" type="url" placeholder="https://...">
-						</div>
-						<div class="form-group full-width">
-							<label for="description">Leírás</label>
-							<textarea id="description" name="description" rows="5"></textarea>
-						</div>
-						<div class="form-group full-width structured-editor-panel">
-							<label for="ticketInfo">Jegyárak és jegyinformáció</label>
-							<textarea id="ticketInfo" name="ticketInfo" rows="3"></textarea>
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Térkép adminisztráció</title>
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet"/>
+<link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
+<link href="admin.css?v=refactor71_1" rel="stylesheet"/>
+</head>
+<body>
+<main class="admin-page">
+<!-- Login -->
+<section class="admin-card" id="loginSection">
+<h1>Adminisztrátori belépés</h1>
+<p class="subtitle">Jelentkezz be a térkép szerkesztéséhez.</p>
+<form id="loginForm">
+<label for="email">E-mail-cím</label>
+<input autocomplete="email" id="email" name="email" required="" type="email"/>
+<label for="password">Jelszó</label>
+<input autocomplete="current-password" id="password" name="password" required="" type="password"/>
+<button id="loginButton" type="submit">Belépés</button>
+</form>
+<p aria-live="polite" class="message" id="loginMessage"></p>
+
+</section>
+<!-- Dashboard -->
+<section class="admin-card dashboard-card hidden" id="dashboardSection">
+<div class="dashboard-header">
+<div>
+<h1>Adminfelület</h1>
+<p class="subtitle">Új nevezetesség hozzáadása a térképhez.</p>
+</div>
+
+</div>
+
+<div aria-label="Admin összesítés" class="vm-admin-overview" id="vmAdminOverview"><div><span>Publikált helyek</span><strong id="vmAdminPlaceCount">–</strong></div><div><span>Jóváhagyásra vár</span><strong id="vmAdminPendingCount">–</strong></div><div><span>Új visszajelzések</span><strong id="vmAdminFeedbackCount">–</strong></div><div><span>Új értékelések</span><strong id="vmAdminReviewCount">–</strong></div><div><span>Mentett események</span><strong id="eventOverviewCount">–</strong></div></div><section id="overviewTasks"><button type="button" id="verificationShortcut">Ellenőrzésre váró helyek: <strong id="verificationCount">–</strong> →</button><h2>Teendők</h2><button id="pendingShortcut" type="button">Felhasználók jóváhagyása →</button><button id="reviewShortcut" type="button">Értékelések kezelése →</button><button id="feedbackShortcut" type="button">Visszajelzések kezelése →</button><div class="editor-block"><h2>Gyorsműveletek</h2><button type="button" onclick="switchAdminView('places')">Új nevezetesség</button><button type="button" onclick="switchAdminView('savedplaces')">Mentett helyek</button><button type="button" onclick="switchAdminView('events')">Események kezelése</button></div><div class="editor-block"><h2>Aktuális teendők</h2><p id="overviewSummary">Betöltés…</p></div></section>
+<div class="admin-tabs"><button class="admin-tab" id="overviewTab" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"></path></svg>Áttekintés</button>
+<button class="admin-tab active" id="placesTabButton" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M12 22s8-8 8-13a8 8 0 1 0-16 0c0 5 8 13 8 13z M12 6v6 M9 9h6"></path></svg>Új nevezetesség</button><button class="admin-tab" id="savedPlacesTab" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M4 5h16 M4 12h16 M4 19h16"></path></svg>Mentett helyek</button>
+<button class="admin-tab" id="vmUsersTabButton" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M16 21v-3a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v3 M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-3a4 4 0 0 0-4-4"></path></svg>Felhasználók</button>
+<button class="admin-tab" id="vmFeedbackTabButton" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M3 3h18v14H8l-5 5z"></path></svg>Visszajelzések</button>
+<button class="admin-tab" id="vmBadgesTabButton" type="button">♜ Jelvények</button><button class="admin-tab" id="vmReviewsTabButton" type="button">☆ Értékelések</button><button class="admin-tab" id="eventsTabButton" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M3 5h18v16H3z M7 2v6 M17 2v6 M3 10h18"></path></svg>Események</button>
+<button class="admin-tab" id="notificationsTabButton" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M3 5h18v14H3z M3 5l9 8 9-8"></path></svg>Értesítések</button>
+<button class="admin-tab" id="changelogTabButton" type="button"><svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-width="1.7" viewbox="0 0 24 24" width="18"><path d="M3 12a9 9 0 1 0 3-7 M3 3v6h6 M12 7v5l4 2"></path></svg>Mi változott?</button>
+<div class="nav-bottom"><a class="back-link" href="index.html">Vissza a térképhez</a><button class="secondary-button" id="logoutButton" type="button">Kijelentkezés</button><p class="user-email" id="userEmail"></p></div></div>
+<section class="vm-admin-view hidden" id="vmAdminUsers"><div class="vm-admin-view-head"><h2>Felhasználók</h2><p>Regisztrációk és jóváhagyások kezelése</p></div><div class="vm-admin-items" id="vmAdminUsersBody"></div></section>
+<section class="vm-admin-view hidden" id="vmAdminFeedback"><div class="vm-admin-view-head"><h2>Visszajelzések</h2><p>Beérkezett problémák és helyajánlások</p></div><div id="feedbackTypes" class="admin-subtabs"><button data-type="all">Mind</button><button data-type="place_report">Hibás helyadatok</button><button data-type="problem">Problémák</button><button data-type="place_suggestion">Helyajánlások</button></div><div id="feedbackTabs" class="admin-subtabs"><button type="button" data-status="new">Új</button><button type="button" data-status="in_progress">Folyamatban</button><button type="button" data-status="resolved">Lezárt</button></div><div class="vm-admin-items" id="vmAdminFeedbackBody"></div></section>
+<section class="vm-admin-view hidden" id="vmAdminBadges"><div id="badgeAdminBody"></div></section><section class="vm-admin-view hidden" id="vmAdminReviews"><div class="vm-admin-view-head"><p>Új és átnézett értékelések kezelése</p></div><div class="admin-subtabs" id="vmReviewTabs"><button type="button" data-reviewed="false">Új</button><button type="button" data-reviewed="true">Átnézett</button></div><div class="vm-admin-items" id="vmAdminReviewsBody"></div></section>
+<!-- Places -->
+<div class="dashboard-grid" id="placesAdminView">
+<form class="place-form" id="placeForm"><button class="secondary-button full-width editor-back" id="backplaceForm" type="button">← Vissza a listához</button>
+<section class="editor-block basic-block"><h2>Alapadatok</h2><div class="form-group full-width">
+<label for="placeName">Nevezetesség neve *</label>
+<input id="placeName" name="name" required="" type="text"/>
+</div><div class="form-group full-width">
+<label for="placeAddress">Cím vagy helyszín *</label>
+<div class="address-row">
+<input id="placeAddress" name="address" placeholder="Például: 3300 Eger, Vár 1." required="" type="text"/>
+<button class="secondary-button" id="findLocationButton" type="button">Hely megkeresése</button>
+</div>
+<p class="field-message" id="locationMessage"></p>
+</div><div class="form-group full-width">
+<label for="city">Település *</label>
+<input id="city" name="city" placeholder="Például: Szeged" required="" type="text"/>
+<p class="field-hint">A címkereső megpróbálja automatikusan kitölteni, de szükség esetén kézzel módosítható.</p>
+</div><div class="form-group full-width">
+<label for="website">Weboldal</label>
+<input id="website" name="website" placeholder="https://..." type="url"/>
+</div><div class="form-group">
+<label for="categoryOne">Első kategória *</label>
+<select id="categoryOne" name="categoryOne" required="">
+<option value="">Válassz kategóriát</option>
+<option value="Állatkert">Állatkert</option>
+<option value="Kajálda">Kajálda</option>
+<option value="Múzeum">Múzeum</option>
+<option value="Séta / pihenőhely">Séta / pihenőhely</option>
+<option value="Túra / kirándulás">Túra / kirándulás</option>
+<option value="Vár">Vár</option>
+<option value="Kastély / palota">Kastély / palota</option>
+<option value="Kulturális">Kulturális</option>
+<option value="Barlang">Barlang</option>
+<option value="Különleges programok">Különleges programok</option>
+<option value="Helyi érdekesség">Helyi érdekesség</option>
+</select>
+</div><div class="form-group">
+<label for="categoryTwo">Második kategória</label>
+<select id="categoryTwo" name="categoryTwo">
+<option value="">Nincs második kategória</option>
+<option value="Állatkert">Állatkert</option>
+<option value="Kajálda">Kajálda</option>
+<option value="Múzeum">Múzeum</option>
+<option value="Séta / pihenőhely">Séta / pihenőhely</option>
+<option value="Túra / kirándulás">Túra / kirándulás</option>
+<option value="Vár">Vár</option>
+<option value="Kastély / palota">Kastély / palota</option>
+<option value="Kulturális">Kulturális</option>
+<option value="Barlang">Barlang</option>
+<option value="Különleges programok">Különleges programok</option>
+<option value="Helyi érdekesség">Helyi érdekesség</option>
+</select>
+</div></section><section class="editor-block location-block"><h2>Helyszín</h2><div class="form-group">
+<label for="latitude">Szélességi koordináta *</label>
+<input id="latitude" max="90" min="-90" name="latitude" required="" step="any" type="number"/>
+</div><div class="form-group">
+<label for="longitude">Hosszúsági koordináta *</label>
+<input id="longitude" max="180" min="-180" name="longitude" required="" step="any" type="number"/>
+</div><div class="form-group full-width">
+<label>Pozíció ellenőrzése a térképen</label>
+<p class="field-hint">Kattints a térképre, vagy húzd a jelölőt a pontos helyre.</p>
+<div aria-label="A nevezetesség helyének ellenőrzése" class="admin-map" id="adminMap"></div>
+</div></section><div class="edit-mode-banner full-width hidden" id="editModeBanner">
+<strong>Szerkesztési mód</strong>
+<span id="editModePlaceName"></span>
+</div>
+
+
+
+
+
+
+
+<div class="form-group editor-block">
+<label for="description">Leírás</label>
+<textarea id="description" name="description" rows="5"></textarea>
+</div>
+<section class="editor-block visit-duration-editor"><h2>Várható látogatási idő</h2><div class="visit-duration-fields"><div class="form-group"><label for="visitMin">Minimum (perc)</label><input id="visitMin" name="visitMin" type="number" min="1" max="2147483647" step="1" placeholder="60"/></div><div class="form-group"><label for="visitMax">Maximum (perc)</label><input id="visitMax" name="visitMax" type="number" min="1" max="2147483647" step="1" placeholder="120"/></div></div><p class="field-hint">Opcionális. Egyetlen érték vagy időtartomány is megadható.</p></section>
+<details class="editor-block full-width" open=""><summary>Jegyárak és jegyinformáció</summary><div class="form-group full-width structured-editor-panel">
+<label for="ticketInfo">Jegyárak és jegyinformáció</label>
+<textarea id="ticketInfo" name="ticketInfo" rows="3"></textarea>
 <p class="field-hint">Régi adat: a strukturált árak mentéséig megmarad.</p>
-<div id="ticketRows" class="structured-rows"></div><button id="addTicketRow" type="button" class="secondary-button">+ Jegytípus</button><label class="field-hint">Jegyárak adatainak éve <input id="ticketYear" type="number" min="2020" max="2100" placeholder="2026"></label>
-						</div>
-						<div class="form-group full-width structured-editor-panel">
-							<label for="openingHours">Nyitvatartás</label>
-							<textarea id="openingHours" name="openingHours" rows="3"></textarea>
+<div class="structured-rows" id="ticketRows"></div><button class="secondary-button" id="addTicketRow" type="button">+ Jegytípus</button>
+<fieldset class="price-fieldset full-width" id="foodPriceField" hidden>
+<legend>Árkategória</legend>
+<div class="price-options">
+<label class="price-option">
+<input checked="" name="priceLevel" type="radio" value=""/>
+<span>Nincs megadva</span>
+</label>
+<label class="price-option">
+<input name="priceLevel" type="radio" value="cheap"/>
+<span>Olcsó</span>
+</label>
+<label class="price-option">
+<input name="priceLevel" type="radio" value="expensive"/>
+<span>Drága</span>
+</label>
+</div>
+</fieldset>
+<label class="checkbox-row full-width free-entry-option">
+<input id="isFree" name="isFree" type="checkbox"/>
+<span>Ingyenesen látogatható</span>
+</label>
+</div></details>
+<details class="editor-block full-width" open=""><summary>Nyitvatartás</summary><div class="form-group full-width structured-editor-panel">
+<label for="openingHours">Nyitvatartás</label>
+<textarea id="openingHours" name="openingHours" rows="3"></textarea>
 <p class="field-hint">Régi adat: a strukturált nyitvatartás mentéséig megmarad.</p>
 <label>Új nyitvatartási mód <select id="hoursMode"><option value="">Régi szöveg használata</option><option value="schedule">Szezonális / heti</option><option value="always">0–24</option><option value="appointment">Előzetes bejelentkezéssel</option><option value="unknown">Nincs információ</option><option value="temporary">Átmenetileg zárva</option></select></label>
-<div id="seasonRows" class="structured-rows"></div><button id="addSeasonRow" type="button" class="secondary-button">+ Szezon</button>
-						</div>
-						<div class="form-group">
-							<label for="categoryOne">Első kategória *</label>
-							<select id="categoryOne" name="categoryOne" required>
-								<option value="">Válassz kategóriát</option>
-								<option value="Állatkert">Állatkert</option>
-								<option value="Kajálda">Kajálda</option>
-								<option value="Múzeum">Múzeum</option>
-								<option value="Séta / pihenőhely">Séta / pihenőhely</option>
-								<option value="Túra / kirándulás">Túra / kirándulás</option>
-								<option value="Vár">Vár</option>
-								<option value="Kastély / palota">Kastély / palota</option>
-								<option value="Kulturális">Kulturális</option>
-								<option value="Barlang">Barlang</option>
-								<option value="Különleges programok">Különleges programok</option>
-								<option value="Helyi érdekesség">Helyi érdekesség</option>
-	
-	
-	
-	
-	
-	
-	
-	</select>
-						</div>
-						<div class="form-group">
-							<label for="categoryTwo">Második kategória</label>
-							<select id="categoryTwo" name="categoryTwo">
-								<option value="">Nincs második kategória</option>
-								<option value="Állatkert">Állatkert</option>
-								<option value="Kajálda">Kajálda</option>
-								<option value="Múzeum">Múzeum</option>
-								<option value="Séta / pihenőhely">Séta / pihenőhely</option>
-								<option value="Túra / kirándulás">Túra / kirándulás</option>
-								<option value="Vár">Vár</option>
-								<option value="Kastély / palota">Kastély / palota</option>
-								<option value="Kulturális">Kulturális</option>
-								<option value="Barlang">Barlang</option>
-								<option value="Különleges programok">Különleges programok</option>
-								<option value="Helyi érdekesség">Helyi érdekesség</option>
-	
-	
-	
-	
-	
-	
-	
-	</select>
-						</div>
-						<fieldset class="price-fieldset full-width">
-							<legend>Árkategória</legend>
-							<div class="price-options">
-								<label class="price-option">
-									<input type="radio" name="priceLevel" value="" checked>
-									<span>Nincs megadva</span>
-								</label>
-								<label class="price-option">
-									<input type="radio" name="priceLevel" value="cheap">
-									<span>Olcsó</span>
-								</label>
-								<label class="price-option">
-									<input type="radio" name="priceLevel" value="expensive">
-									<span>Drága</span>
-								</label>
-							</div>
-						</fieldset>
-						<label class="checkbox-row full-width free-entry-option">
-							<input id="isFree" name="isFree" type="checkbox">
-							<span>Ingyenesen látogatható</span>
-						</label>
-						<div class="form-group full-width image-form-section">
-							<h3>Kép hozzáadása</h3>
-							<p class="field-hint">Csak külső kép-URL-t használunk; nem tárolunk képeket a Supabase Storage-ban.</p>
-							<div class="image-input-grid">
-
-								<div class="image-input-card">
-									<label for="imageUrl">Külső képlink</label>
-									<input id="imageUrl" name="imageUrl" type="url" placeholder="https://pelda.hu/kep.jpg">
-									<p class="field-hint">Közvetlenül egy képfájlra mutató cím.</p>
-								</div>
-							</div>
-							<div id="imagePreviewContainer" class="image-preview-container hidden">
-								<strong>Kép előnézete</strong>
-								<img id="imagePreview" class="image-preview" src="" alt="A kiválasztott kép előnézete">
-								<button id="removeSelectedImageButton" class="secondary-button" type="button">Kép eltávolítása</button>
-							</div>
-							<p id="imageMessage" class="field-message" aria-live="polite"></p>
-						</div>
-						<label class="checkbox-row full-width">
-							<input id="isPublished" name="isPublished" type="checkbox" checked>
-							<span>Azonnal jelenjen meg a nyilvános térképen</span>
-						</label>
-						<div class="form-actions full-width">
-							<button id="savePlaceButton" type="submit">Nevezetesség mentése</button>
-							<button id="cancelEditButton" class="secondary-button hidden" type="button">Szerkesztés megszakítása</button>
-							<button id="clearFormButton" class="secondary-button" type="button">Űrlap törlése</button>
-						</div>
-						<p id="saveMessage" class="message full-width" aria-live="polite"></p>
-					</form>
-					<section class="places-manager">
-						<div class="places-manager-header">
-							<div>
-								<h2>Mentett nevezetességek</h2>
-								<p id="placesCount" class="places-count">Helyek betöltése...</p>
-							</div>
-							<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="refreshPlacesButton" class="secondary-button" type="button">Lista frissítése</button></div>
-						</div>
-						<div class="places-search">
-							<label for="placesSearchInput">Keresés a mentett helyek között</label>
-							<input id="placesSearchInput" type="search" placeholder="Név, cím vagy kategória..." autocomplete="off">
-						</div>
-						<p id="placesListMessage" class="message" aria-live="polite"></p>
-						<div id="placesList" class="places-list"></div>
-					</section>
-				</div>
-				<!-- Events -->
-				<div id="eventsAdminView" class="events-admin-view hidden">
-					<form id="eventForm" class="event-form">
-						<div id="eventEditModeBanner" class="edit-mode-banner full-width hidden">
-							<strong>Szerkesztési mód</strong>
-							<span id="eventEditModeTitle"></span>
-						</div>
-
-						<div class="form-group full-width">
-							<label for="eventTitle">Esemény neve *</label>
-							<input id="eventTitle" name="title" type="text" required>
-						</div>
-
-						<div class="form-group full-width">
-							<label for="eventRecurrenceType">Ismétlődés *</label>
-							<select id="eventRecurrenceType" name="recurrenceType" required>
-								<option value="yearly">Évente ismétlődő időszak</option>
-								<option value="monthly_rule">Havi szabály szerint</option>
-							</select>
-							<p class="field-hint">Éves eseménynél elég a hónapokat megadni. Havi szabálynál a pontos dátumot a rendszer számolja ki.</p>
-						</div>
-
-						<div id="eventYearlyFields" class="event-schedule-fields full-width">
-							<div class="form-group">
-								<label for="eventStartMonth">Kezdő hónap *</label>
-								<select id="eventStartMonth" name="startMonth">
-									<option value="1">Január</option>
-									<option value="2">Február</option>
-									<option value="3">Március</option>
-									<option value="4">Április</option>
-									<option value="5">Május</option>
-									<option value="6">Június</option>
-									<option value="7">Július</option>
-									<option value="8">Augusztus</option>
-									<option value="9">Szeptember</option>
-									<option value="10">Október</option>
-									<option value="11">November</option>
-									<option value="12">December</option>
-								</select>
-							</div>
-							<div class="form-group">
-								<label for="eventEndMonth">Záró hónap *</label>
-								<select id="eventEndMonth" name="endMonth">
-									<option value="1">Január</option>
-									<option value="2">Február</option>
-									<option value="3">Március</option>
-									<option value="4">Április</option>
-									<option value="5">Május</option>
-									<option value="6">Június</option>
-									<option value="7">Július</option>
-									<option value="8">Augusztus</option>
-									<option value="9">Szeptember</option>
-									<option value="10">Október</option>
-									<option value="11">November</option>
-									<option value="12">December</option>
-								</select>
-							</div>
-						</div>
-
-						<div id="eventMonthlyRuleFields" class="event-schedule-fields full-width hidden">
-							<div class="form-group">
-								<label for="eventOrdinal">Hányadik alkalom *</label>
-								<select id="eventOrdinal" name="ordinal">
-									<option value="1">Első</option>
-									<option value="2">Második</option>
-									<option value="3">Harmadik</option>
-									<option value="4">Negyedik</option>
-									<option value="5">Ötödik</option>
-									<option value="-1">Utolsó</option>
-								</select>
-							</div>
-							<div class="form-group">
-								<label for="eventWeekday">Nap *</label>
-								<select id="eventWeekday" name="weekday">
-									<option value="1">Hétfő</option>
-									<option value="2">Kedd</option>
-									<option value="3">Szerda</option>
-									<option value="4">Csütörtök</option>
-									<option value="5">Péntek</option>
-									<option value="6">Szombat</option>
-									<option value="0">Vasárnap</option>
-								</select>
-							</div>
-							<p id="eventRulePreview" class="event-rule-preview full-width"></p>
-						</div>
-
-						<div class="form-group full-width">
-							<label for="eventPlaceId">Kapcsolt térképes hely</label>
-							<div class="event-place-row">
-								<select id="eventPlaceId" name="placeId">
-									<option value="">Nincs kapcsolt hely</option>
-								</select>
-								<button id="toggleEventPlaceCreatorButton" class="secondary-button" type="button">+ Új eseményhelyszín</button>
-							</div>
-							<p class="field-hint">Az eseményre kattintva a térkép a kapcsolt helyre ugrik. Az eseményhelyszínek normál böngészéskor rejtve maradnak.</p>
-
-							<div id="eventPlaceCreator" class="event-place-creator hidden">
-								<div class="event-place-creator-heading">
-									<div>
-										<strong>Új eseményhelyszín</strong>
-										<span>Csak esemény megnyitásakor jelenik meg a térképen.</span>
-									</div>
-									<button id="cancelEventPlaceButton" class="icon-close-button" type="button" aria-label="Bezárás">×</button>
-								</div>
-								<div class="event-place-grid">
-									<div class="form-group full-width">
-										<label for="eventPlaceName">Helyszín neve *</label>
-										<input id="eventPlaceName" type="text" placeholder="Például: Hungexpo">
-									</div>
-									<div class="form-group full-width">
-										<label for="eventPlaceAddress">Cím *</label>
-										<div class="address-row">
-											<input id="eventPlaceAddress" type="text" placeholder="Például: 1101 Budapest, Albertirsai út 10.">
-											<button id="findEventPlaceButton" class="secondary-button" type="button">Hely megkeresése</button>
-										</div>
-									</div>
-									<div class="form-group full-width">
-										<label for="eventPlaceCity">Település *</label>
-										<input id="eventPlaceCity" type="text" placeholder="Például: Budapest">
-									</div>
-									<div class="form-group">
-										<label for="eventPlaceLatitude">Szélesség *</label>
-										<input id="eventPlaceLatitude" type="number" step="any" min="-90" max="90">
-									</div>
-									<div class="form-group">
-										<label for="eventPlaceLongitude">Hosszúság *</label>
-										<input id="eventPlaceLongitude" type="number" step="any" min="-180" max="180">
-									</div>
-									<div class="form-group full-width">
-										<label>Pozíció ellenőrzése a térképen</label>
-										<p class="field-hint">Kattints a térképre, vagy húzd a jelölőt a pontos helyre.</p>
-										<div id="eventPlaceMap" class="admin-map event-place-map" aria-label="Az eseményhelyszín helyének ellenőrzése"></div>
-									</div>
-								</div>
-								<p id="eventPlaceMessage" class="field-message" aria-live="polite"></p>
-								<div class="event-place-actions">
-									<button id="saveEventPlaceButton" type="button">Helyszín mentése és kiválasztása</button>
-								</div>
-							</div>
-						</div>
-
-						<div class="form-group full-width image-form-section">
-							<h3>Esemény képe</h3>
-							<p class="field-hint">Csak külső kép-URL-t használunk.</p>
-
-							<div class="image-input-grid">
-								
-
-								<div class="image-input-card">
-									<label for="eventImageUrl">Külső képlink</label>
-									<input id="eventImageUrl" type="url" placeholder="https://pelda.hu/kep.jpg">
-									<p class="field-hint">Közvetlenül egy képfájlra mutató cím.</p>
-								</div>
-							</div>
-
-							<div id="eventImagePreviewContainer" class="image-preview-container hidden">
-								<strong>Kép előnézete</strong>
-								<img id="eventImagePreview" class="image-preview" src="" alt="Az eseménykép előnézete">
-								<button id="removeEventImageButton" class="secondary-button" type="button">Kép eltávolítása</button>
-							</div>
-
-							<p class="field-hint">A kép csak az esemény részleteinek megnyitásakor jelenik meg.</p>
-							<p id="eventImageMessage" class="field-message" aria-live="polite"></p>
-						</div>
-
-						<div class="form-group full-width">
-							<label for="eventWebsite">Esemény weboldala</label>
-							<input id="eventWebsite" name="website" type="url" placeholder="https://...">
-						</div>
-
-						<div class="form-group full-width">
-							<label for="eventDescription">Leírás</label>
-							<textarea id="eventDescription" name="description" rows="6"></textarea>
-						</div>
-
-						<label class="checkbox-row full-width">
-							<input id="eventIsPublished" name="isPublished" type="checkbox" checked>
-							<span>Jelenjen meg a publikus havi eseményajánlóban</span>
-						</label>
-
-						<div class="form-actions full-width">
-							<button id="saveEventButton" type="submit">Esemény mentése</button>
-							<button id="cancelEventEditButton" class="secondary-button hidden" type="button">Szerkesztés megszakítása</button>
-							<button id="clearEventFormButton" class="secondary-button" type="button">Űrlap törlése</button>
-						</div>
-
-						<p id="eventSaveMessage" class="message full-width" aria-live="polite"></p>
-					</form>
-
-					<section class="events-manager">
-						<div class="places-manager-header">
-							<div>
-								<h2>Mentett események</h2>
-								<p id="eventsCount" class="places-count">Események betöltése...</p>
-							</div>
-							<button id="refreshEventsButton" class="secondary-button" type="button">Lista frissítése</button>
-						</div>
-
-						<div class="places-search">
-							<label for="eventsSearchInput">Keresés az események között</label>
-							<input id="eventsSearchInput" type="search" placeholder="Név, helyszín vagy leírás..." autocomplete="off">
-						</div>
-
-						<p id="eventsListMessage" class="message" aria-live="polite"></p>
-						<div id="eventsList" class="events-admin-list"></div>
-					</section>
-				</div>
-
-				<!-- Notifications -->
-				<section id="notificationsAdminView" class="notifications-view hidden">
-					<section class="notification-editor-panel">
-						<div class="notification-heading">
-							<div>
-								<h2>Verzióértesítő</h2>
-								<p>Az emailküldés nem publikál új verziót. A kiadásnapló külön kezelhető a „Mi változott?” fülön.</p>
-							</div>
-						</div>
-						<div class="notification-field">
-							<label for="releaseSubject">Email tárgya</label>
-							<input id="releaseSubject" type="text" placeholder="Például: Elkészült az új mobilos felület">
-						</div>
-						<div class="notification-field">
-							<label>Email tartalma</label>
-							<div id="releaseEditor"></div>
-						</div>
-						<input id="releaseImageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-						<section class="subscriber-manager">
-							<div class="subscriber-header">
-								<div>
-									<h3>Címzettek</h3>
-									<p id="subscriberCount">Betöltés...</p>
-								</div>
-							</div>
-							<form id="subscriberForm" class="subscriber-add-form">
-								<input id="subscriberEmailInput" type="email" placeholder="email@pelda.hu" required>
-								<button type="submit">Hozzáadás</button>
-							</form>
-							<div id="subscribersList" class="subscribers-list"></div>
-							<p id="subscriberMessage" class="message" aria-live="polite"></p>
-						</section>
-						<div class="release-actions">
-							<button id="sendTestReleaseButton" class="secondary-button" type="button">Próbaemail küldése</button>
-							<button id="sendReleaseButton" class="release-send-button" type="button">Küldés mindenkinek</button>
-						</div>
-						<p id="releaseMessage" class="message" aria-live="polite"></p>
-					</section>
-					<section class="notification-preview-panel">
-						<div class="preview-header">
-							<div>
-								<h2>Előnézet</h2>
-								<p>Így fog kinézni a kiküldött email.</p>
-							</div>
-							<div class="preview-mode-buttons">
-								<button id="desktopPreviewButton" class="preview-mode-button active" type="button">Desktop</button>
-								<button id="mobilePreviewButton" class="preview-mode-button" type="button">Mobil</button>
-							</div>
-						</div>
-						<div id="releasePreviewShell" class="release-preview-shell">
-							<iframe id="releasePreviewFrame" title="Email előnézet"></iframe>
-						</div>
-					</section>
-				</section>
-<section id="changelogAdminView" class="hidden" style="max-width:760px;margin:20px auto"><h2>Mi változott? – kiadás</h2><p class="field-hint">Az emailes értesítések verziószámától teljesen független. Csak a kód élesítése után publikáld.</p><form id="changelogForm"><label>Verzió <input id="changelogVersion" required placeholder="1.6"></label><label>Cím <input id="changelogTitle" required placeholder="Újdonságok"></label><label>Változások (soronként egy) <textarea id="changelogItems" rows="7" required></textarea></label><button type="submit">Kiadás publikálása</button></form><p id="changelogStatus" class="message" aria-live="polite"></p></section>
-
-				<a class="back-link" href="index.html">Térkép megnyitása</a>
-			</section>
-		</main>
+<div class="structured-rows" id="seasonRows"></div><button class="secondary-button" id="addSeasonRow" type="button">+ Szezon</button>
+</div></details>
 
 
-		<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-		<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-		<script src="config.js"></script>
-		<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-		<script src="admin.js?v=20"></script>
-<script src="admin16.js"></script>
-	</body>
+<div class="form-group image-form-section editor-block">
+<h3>Kép hozzáadása</h3>
+<p class="field-hint">Csak külső kép-URL-t használunk; nem tárolunk képeket a Supabase Storage-ban.</p>
+<div class="image-input-grid">
+<div class="image-input-card">
+<label for="imageUrl">Külső képlink</label>
+<input id="imageUrl" name="imageUrl" placeholder="https://pelda.hu/kep.jpg" type="url"/>
+<p class="field-hint">Közvetlenül egy képfájlra mutató cím.</p>
+</div>
+</div>
+<div class="image-preview-container hidden" id="imagePreviewContainer">
+<strong>Kép előnézete</strong>
+<img alt="A kiválasztott kép előnézete" class="image-preview" id="imagePreview" src=""/>
+<button class="secondary-button" id="removeSelectedImageButton" type="button">Kép eltávolítása</button>
+</div>
+<p aria-live="polite" class="field-message" id="imageMessage"></p>
+</div>
+<label class="checkbox-row full-width">
+<input checked="" id="isPublished" name="isPublished" type="checkbox"/>
+<span>Azonnal jelenjen meg a nyilvános térképen</span>
+</label>
+<div class="form-actions full-width">
+<button id="savePlaceButton" type="submit">Nevezetesség mentése</button>
+<button class="secondary-button hidden" id="cancelEditButton" type="button">Szerkesztés megszakítása</button>
+<button class="secondary-button" id="clearFormButton" type="button">Űrlap törlése</button>
+</div>
+<p aria-live="polite" class="message full-width" id="saveMessage"></p>
+</form>
+<section class="places-manager">
+<div class="places-manager-header">
+<div>
+<h2>Mentett nevezetességek</h2><button id="newPlaceShortcut" type="button">+ Új hely</button>
+<p class="places-count" id="placesCount">Helyek betöltése...</p>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary-button" id="refreshPlacesButton" type="button">Lista frissítése</button></div>
+</div>
+<div class="places-search">
+<label for="placesSearchInput">Keresés a mentett helyek között</label>
+<input autocomplete="off" id="placesSearchInput" placeholder="Név, cím vagy kategória..." type="search"/>
+</div>
+<label class="verification-filter"><input type="checkbox" id="verificationFilter"> Csak ellenőrzésre váró helyek</label><p aria-live="polite" class="message" id="placesListMessage"></p>
+<div class="places-list" id="placesList"></div>
+</section>
+</div>
+<!-- Events -->
+<div class="events-admin-view hidden" id="eventsAdminView">
+<form class="event-form" id="eventForm"><button class="secondary-button full-width editor-back" id="backeventForm" type="button">← Vissza a listához</button>
+<div class="edit-mode-banner full-width hidden" id="eventEditModeBanner">
+<strong>Szerkesztési mód</strong>
+<span id="eventEditModeTitle"></span>
+</div>
+<div class="form-group full-width">
+<label for="eventTitle">Esemény neve *</label>
+<input id="eventTitle" name="title" required="" type="text"/>
+</div>
+<div class="form-group full-width">
+<label for="eventRecurrenceType">Esemény típusa *</label>
+<select id="eventRecurrenceType" name="recurrenceType" required="">
+<option value="yearly">Évente ismétlődő időszak</option>
+<option value="monthly_rule">Havi szabály szerint</option><option value="single">Egynapos esemény</option><option value="period">Időszakos esemény</option>
+</select>
+<p class="field-hint">Éves eseménynél elég a hónapokat megadni. Havi szabálynál a pontos dátumot a rendszer számolja ki.</p>
+</div>
+<div class="event-schedule-fields full-width hidden" id="eventExactFields"><div class="form-group"><label for="eventStartDate">Kezdő dátum *</label><input type="date" id="eventStartDate" name="startDate"></div><div class="form-group" id="eventEndDateGroup"><label for="eventEndDate">Záró dátum *</label><input type="date" id="eventEndDate" name="endDate"></div></div><div class="event-schedule-fields full-width" id="eventYearlyFields">
+<div class="form-group">
+<label for="eventStartMonth">Kezdő hónap *</label>
+<select id="eventStartMonth" name="startMonth">
+<option value="1">Január</option>
+<option value="2">Február</option>
+<option value="3">Március</option>
+<option value="4">Április</option>
+<option value="5">Május</option>
+<option value="6">Június</option>
+<option value="7">Július</option>
+<option value="8">Augusztus</option>
+<option value="9">Szeptember</option>
+<option value="10">Október</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+</div>
+<div class="form-group">
+<label for="eventEndMonth">Záró hónap *</label>
+<select id="eventEndMonth" name="endMonth">
+<option value="1">Január</option>
+<option value="2">Február</option>
+<option value="3">Március</option>
+<option value="4">Április</option>
+<option value="5">Május</option>
+<option value="6">Június</option>
+<option value="7">Július</option>
+<option value="8">Augusztus</option>
+<option value="9">Szeptember</option>
+<option value="10">Október</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+</div>
+</div>
+<div class="event-schedule-fields full-width hidden" id="eventMonthlyRuleFields">
+<div class="form-group">
+<label for="eventOrdinal">Hányadik alkalom *</label>
+<select id="eventOrdinal" name="ordinal">
+<option value="1">Első</option>
+<option value="2">Második</option>
+<option value="3">Harmadik</option>
+<option value="4">Negyedik</option>
+<option value="5">Ötödik</option>
+<option value="-1">Utolsó</option>
+</select>
+</div>
+<div class="form-group">
+<label for="eventWeekday">Nap *</label>
+<select id="eventWeekday" name="weekday">
+<option value="1">Hétfő</option>
+<option value="2">Kedd</option>
+<option value="3">Szerda</option>
+<option value="4">Csütörtök</option>
+<option value="5">Péntek</option>
+<option value="6">Szombat</option>
+<option value="0">Vasárnap</option>
+</select>
+</div>
+<p class="event-rule-preview full-width" id="eventRulePreview"></p>
+</div>
+<div class="form-group full-width">
+<label for="eventPlaceId">Kapcsolt térképes hely</label>
+<div class="event-place-row">
+<select id="eventPlaceId" name="placeId">
+<option value="">Nincs kapcsolt hely</option>
+</select>
+<button class="secondary-button" id="toggleEventPlaceCreatorButton" type="button">+ Új eseményhelyszín</button>
+</div>
+<p class="field-hint">Az eseményre kattintva a térkép a kapcsolt helyre ugrik. Az eseményhelyszínek normál böngészéskor rejtve maradnak.</p>
+<div class="event-place-creator hidden" id="eventPlaceCreator">
+<div class="event-place-creator-heading">
+<div>
+<strong>Új eseményhelyszín</strong>
+<span>Csak esemény megnyitásakor jelenik meg a térképen.</span>
+</div>
+<button aria-label="Bezárás" class="icon-close-button" id="cancelEventPlaceButton" type="button">×</button>
+</div>
+<div class="event-place-grid">
+<div class="form-group full-width">
+<label for="eventPlaceName">Helyszín neve *</label>
+<input id="eventPlaceName" placeholder="Például: Hungexpo" type="text"/>
+</div>
+<div class="form-group full-width">
+<label for="eventPlaceAddress">Cím *</label>
+<div class="address-row">
+<input id="eventPlaceAddress" placeholder="Például: 1101 Budapest, Albertirsai út 10." type="text"/>
+<button class="secondary-button" id="findEventPlaceButton" type="button">Hely megkeresése</button>
+</div>
+</div>
+<div class="form-group full-width">
+<label for="eventPlaceCity">Település *</label>
+<input id="eventPlaceCity" placeholder="Például: Budapest" type="text"/>
+</div>
+<div class="form-group">
+<label for="eventPlaceLatitude">Szélesség *</label>
+<input id="eventPlaceLatitude" max="90" min="-90" step="any" type="number"/>
+</div>
+<div class="form-group">
+<label for="eventPlaceLongitude">Hosszúság *</label>
+<input id="eventPlaceLongitude" max="180" min="-180" step="any" type="number"/>
+</div>
+<div class="form-group full-width">
+<label>Pozíció ellenőrzése a térképen</label>
+<p class="field-hint">Kattints a térképre, vagy húzd a jelölőt a pontos helyre.</p>
+<div aria-label="Az eseményhelyszín helyének ellenőrzése" class="admin-map event-place-map" id="eventPlaceMap"></div>
+</div>
+</div>
+<p aria-live="polite" class="field-message" id="eventPlaceMessage"></p>
+<div class="event-place-actions">
+<button id="saveEventPlaceButton" type="button">Helyszín mentése és kiválasztása</button>
+</div>
+</div>
+</div>
+<div class="form-group full-width image-form-section">
+<h3>Esemény képe</h3>
+<p class="field-hint">Csak külső kép-URL-t használunk.</p>
+<div class="image-input-grid">
+<div class="image-input-card">
+<label for="eventImageUrl">Külső képlink</label>
+<input id="eventImageUrl" placeholder="https://pelda.hu/kep.jpg" type="url"/>
+<p class="field-hint">Közvetlenül egy képfájlra mutató cím.</p>
+</div>
+</div>
+<div class="image-preview-container hidden" id="eventImagePreviewContainer">
+<strong>Kép előnézete</strong>
+<img alt="Az eseménykép előnézete" class="image-preview" id="eventImagePreview" src=""/>
+<button class="secondary-button" id="removeEventImageButton" type="button">Kép eltávolítása</button>
+</div>
+<p class="field-hint">A kép csak az esemény részleteinek megnyitásakor jelenik meg.</p>
+<p aria-live="polite" class="field-message" id="eventImageMessage"></p>
+</div>
+<div class="form-group full-width">
+<label for="eventWebsite">Esemény weboldala</label>
+<input id="eventWebsite" name="website" placeholder="https://..." type="url"/>
+</div>
+<div class="form-group full-width">
+<label for="eventDescription">Leírás</label>
+<textarea id="eventDescription" name="description" rows="6"></textarea>
+</div>
+<label class="checkbox-row full-width">
+<input checked="" id="eventIsPublished" name="isPublished" type="checkbox"/>
+<span>Jelenjen meg a publikus havi eseményajánlóban</span>
+</label>
+<div class="form-actions full-width">
+<button id="saveEventButton" type="submit">Esemény mentése</button>
+<button class="secondary-button hidden" id="cancelEventEditButton" type="button">Szerkesztés megszakítása</button>
+<button class="secondary-button" id="clearEventFormButton" type="button">Űrlap törlése</button>
+</div>
+<p aria-live="polite" class="message full-width" id="eventSaveMessage"></p>
+</form>
+<section class="events-manager">
+<div class="places-manager-header">
+<div>
+<h2>Mentett események</h2><button id="newEventShortcut" type="button">+ Új esemény</button>
+<p class="places-count" id="eventsCount">Események betöltése...</p>
+</div>
+<button class="secondary-button" id="refreshEventsButton" type="button">Lista frissítése</button>
+</div>
+<div class="places-search">
+<label for="eventsSearchInput">Keresés az események között</label>
+<input autocomplete="off" id="eventsSearchInput" placeholder="Név, helyszín vagy leírás..." type="search"/>
+</div>
+<p aria-live="polite" class="message" id="eventsListMessage"></p>
+<div class="events-admin-list" id="eventsList"></div>
+</section>
+</div>
+<!-- Notifications -->
+<div class="hidden" id="notificationTabs"><button id="mailEditTab" type="button">Email szerkesztése</button><button id="mailRecipientsTab" type="button">Címzettek</button></div><section class="notifications-view hidden" id="notificationsAdminView">
+<section class="notification-editor-panel">
+<div class="notification-heading">
+<div>
+<h2>Verzióértesítő</h2>
+<p>Az emailküldés nem publikál új verziót. A kiadásnapló külön kezelhető a „Mi változott?” fülön.</p>
+</div>
+</div>
+<div class="notification-field">
+<label for="releaseSubject">Email tárgya</label>
+<input id="releaseSubject" placeholder="Például: Elkészült az új mobilos felület" type="text"/>
+</div>
+<div class="notification-field">
+<label>Email tartalma</label>
+<div id="releaseEditor"></div>
+</div>
+<input accept="image/jpeg,image/png,image/webp" hidden="" id="releaseImageInput" type="file"/>
+<section class="subscriber-manager">
+<div class="subscriber-header">
+<div>
+<h3>Címzettek</h3>
+<p id="subscriberCount">Betöltés...</p>
+</div>
+</div>
+<form class="subscriber-add-form" id="subscriberForm">
+<input id="subscriberEmailInput" placeholder="email@pelda.hu" required="" type="email"/>
+<button type="submit">Hozzáadás</button>
+</form>
+<div class="subscribers-list" id="subscribersList"></div>
+<p aria-live="polite" class="message" id="subscriberMessage"></p>
+</section>
+<div class="release-actions">
+<button class="secondary-button" id="sendTestReleaseButton" type="button">Próbaemail küldése</button>
+<button class="release-send-button" id="sendReleaseButton" type="button">Küldés mindenkinek</button>
+</div>
+<p aria-live="polite" class="message" id="releaseMessage"></p>
+</section>
+<section class="notification-preview-panel">
+<div class="preview-header">
+<div>
+<h2>Előnézet</h2>
+<p>Így fog kinézni a kiküldött email.</p>
+</div>
+<div class="preview-mode-buttons">
+<button class="preview-mode-button active" id="desktopPreviewButton" type="button">Desktop</button>
+<button class="preview-mode-button" id="mobilePreviewButton" type="button">Mobil</button>
+</div>
+</div>
+<div class="release-preview-shell" id="releasePreviewShell">
+<iframe id="releasePreviewFrame" title="Email előnézet"></iframe>
+</div>
+</section>
+</section>
+<section class="hidden" id="changelogAdminView"><h2>Mi változott? – kiadás</h2><p class="field-hint">Az emailes értesítések verziószámától teljesen független. Csak a kód élesítése után publikáld.</p><form id="changelogForm"><label>Verzió <input id="changelogVersion" placeholder="1.6" required=""/></label><label>Cím <input id="changelogTitle" placeholder="Újdonságok" required=""/></label><label>Változások (formázható sorok) </label><div id="vmChangelogTools" class="vm-changelog-tools"><button type="button" data-format="heading">Alcím</button><button type="button" data-format="bold">Félkövér</button><button type="button" data-format="italic">Dőlt</button><button type="button" data-format="bullet">Felsorolás</button><button type="button" data-format="number">Számozás</button><button type="button" data-format="paragraph">Bekezdés</button><button type="button" data-format="rule">Elválasztó</button><button type="button" data-format="link">Link</button></div><label aria-label="Változások"><textarea id="changelogItems" required="" rows="7"></textarea></label><button type="submit">Kiadás publikálása</button></form><p aria-live="polite" class="message" id="changelogStatus"></p><aside class="editor-block"><h2>Felhasználói előnézet</h2><div class="changelog-preview"><small>ÚJDONSÁGOK</small><h2 id="previewTitle"></h2><small id="previewVersion"></small><div id="previewItems" class="vm-changelog-content"></div></div></aside></section>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="admin.js?v=refactor78"></script>
+<script src="admin16.js?v=refactor43"></script>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="adminBadges.js?v=refactor71_1"></script>
+</body>
 </html>

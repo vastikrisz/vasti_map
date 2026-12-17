@@ -184,6 +184,9 @@ async function loadAdminPlaces() {
 				thumbnail_storage_path,
 				is_published,
 				is_event_only,
+                last_verified_on,
+                visit_duration_min,
+                visit_duration_max,
 				created_at
 		`)
 		.order("name", {
@@ -251,12 +254,26 @@ function getMissingPlaceFields(place) {
 	return missing;
 }
 
+// Calendar-month verification, Budapest local date.
+function verificationToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function verificationDue(place){
+ if(place.is_event_only) return false;
+ if(!place.last_verified_on) return true;
+ const [y,m,d]=place.last_verified_on.split('-').map(Number);
+ const target=new Date(Date.UTC(y,m-1+6,1));
+ const last=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();
+ target.setUTCDate(Math.min(d,last));
+ return target.toISOString().slice(0,10)<=verificationToday();
+}
+function refreshVerificationCount(){const count=adminPlaces.filter(verificationDue).length;document.getElementById('verificationCount').textContent=count;}
 function renderAdminPlaces() {
 	const searchText = placesSearchInput.value
 		.trim()
 		.toLocaleLowerCase("hu");
 	const browseablePlaces = adminPlaces.filter((place) => !place.is_event_only);
-	const filteredPlaces = browseablePlaces.filter((place) => place.searchText.includes(searchText));
+	refreshVerificationCount();
+ const dueOnly=document.getElementById("verificationFilter").checked;
+ const filteredPlaces = browseablePlaces.filter((place) => place.searchText.includes(searchText) && (!dueOnly || verificationDue(place)));
 	placesCount.textContent = searchText
 		? `${filteredPlaces.length} találat, összesen ${browseablePlaces.length} hely`
 		: `${browseablePlaces.length} mentett hely`;
@@ -301,7 +318,7 @@ function renderAdminPlaces() {
 				? `<span class="place-status incomplete" title="Hiányzik: ${escapeHtml(missingFields.join(", "))}">Hiányos · ${missingFields.length}</span>`
 				: "";
 			return `
-				<article class="place-list-item">
+				<article class="place-list-item ${verificationDue(place)?"verification-overdue":""}">
 					<div class="place-list-content">
 						<h3>
 							${escapeHtml(place.name)}
@@ -315,11 +332,14 @@ function renderAdminPlaces() {
 							${statusHtml}
 							${freeHtml}
 							${missingHtml}
-							${categoryHtml}
+ ${categoryHtml}
+ <span class="verification-date">Ellenőrzés: ${escapeHtml(place.last_verified_on || "Nincs rögzítve")}</span>
+ ${verificationDue(place)?'<span class="verification-warning">Ellenőrzés szükséges</span>':""}
 						</div>
 					</div>
 
 					<div class="place-list-actions">
+ <button type="button" class="secondary-button" data-verify-place-id="${place.id}">Ellenőriztem</button>
 
 							<button
 								class="edit-place-button"
@@ -349,7 +369,8 @@ function startEditingPlace(placeId) {
 		alert("A kiválasztott hely nem található.");
 		return;
 	}
-	editingPlaceId = Number(place.id);
+	switchAdminView("places");
+ editingPlaceId = Number(place.id);
 	placeNameInput.value = place.name || "";
 	placeAddress.value = place.address || "";
 	cityInput.value = place.city || "";
@@ -358,6 +379,8 @@ function startEditingPlace(placeId) {
 	updateAdminMapPosition(Number(place.latitude), Number(place.longitude), true);
 	websiteInput.value = place.website || "";
 	descriptionInput.value = place.description || "";
+ document.getElementById("visitMin").value = place.visit_duration_min ?? "";
+ document.getElementById("visitMax").value = place.visit_duration_max ?? "";
 	ticketInfoInput.value = place.ticket_info || "";
 	openingHoursInput.value = place.opening_hours || "";
  setStructuredEditor(place);
@@ -393,7 +416,8 @@ function startEditingPlace(placeId) {
 		.forEach((input) => {
 			input.checked = input.value === selectedPriceLevel;
 		});
-	isFreeInput.checked = Boolean(place.is_free);
+	syncFoodPrice();
+ isFreeInput.checked = Boolean(place.is_free);
 	isPublishedInput.checked = Boolean(place.is_published);
 	savePlaceButton.textContent = "Módosítások mentése";
 	cancelEditButton.classList.remove("hidden");
@@ -522,7 +546,12 @@ async function savePlace(event) {
 		return;
 	}
 	const formData = new FormData(placeForm);
-	const name = String(formData.get("name") || "").trim();
+	const visitMin = formData.get("visitMin") === "" ? null : Number(formData.get("visitMin"));
+ const visitMax = formData.get("visitMax") === "" ? null : Number(formData.get("visitMax"));
+ if ([visitMin, visitMax].some(v => v !== null && (!Number.isInteger(v) || v < 1 || v > 2147483647)) || (visitMin !== null && visitMax !== null && visitMax < visitMin)) {
+  showSaveMessage("A várható látogatási idő pozitív egész perc legyen, a maximum nem lehet kisebb a minimumnál.", "error"); return;
+ }
+ const name = String(formData.get("name") || "").trim();
 	const address = String(formData.get("address") || "").trim();
 	const city = String(formData.get("city") || "").trim();
 	const latitude = Number(formData.get("latitude"));
@@ -533,7 +562,7 @@ async function savePlace(event) {
 	const openingHours = String(formData.get("openingHours") || "").trim();
 	const categoryOne = String(formData.get("categoryOne") || "").trim();
 	const categoryTwo = String(formData.get("categoryTwo") || "").trim();
-	const priceLevel = String(formData.get("priceLevel") || "").trim();
+	const priceLevel = [categoryOne,categoryTwo].includes("Kajálda") ? String(formData.get("priceLevel") || "").trim() : "";
 	const isFree = formData.get("isFree") === "on";
 	const imageUrl = String(formData.get("imageUrl") || "").trim();
 	
@@ -616,7 +645,7 @@ Ettől függetlenül elmented az új adatot?`
 			? "Módosítások mentése..."
 			: "Mentés...";
 	let scheduleValue, ticketsValue;
- try { scheduleValue=collectSchedule(); ticketsValue=collectTickets(); } catch (error) { savePlaceButton.disabled=false; showSaveMessage(error.message,"error"); return; }
+ try { scheduleValue=collectSchedule(); ticketsValue=collectTickets(); } catch (error) { savePlaceButton.disabled=false; savePlaceButton.textContent=isEditing ? "Módosítások mentése" : "Nevezetesség mentése"; showSaveMessage(error.message,"error"); return; }
  const placeToSave = {
 		name,
 		address,
@@ -625,6 +654,8 @@ Ettől függetlenül elmented az új adatot?`
 		longitude,
 		website: website || null,
 		description: description || null,
+        visit_duration_min: visitMin,
+        visit_duration_max: visitMax,
 		ticket_info: ticketInfo || null,
 		opening_hours: openingHours || null,
         opening_schedule: scheduleValue,
@@ -681,6 +712,7 @@ Ettől függetlenül elmented az új adatot?`
 		: `Sikeresen elmentve: ${savedPlace?.name || name}`;
 	resetPlaceForm();
 	showSaveMessage(successText, "success");
+ if(isEditing){switchAdminView("savedplaces"); placesListMessage.textContent=successText;}
 	placeForm.scrollTo({
 		top: 0,
 		behavior: "smooth"
@@ -770,7 +802,17 @@ function updateEventRulePreview() {
 function updateEventScheduleFields() {
 	const yearly = eventRecurrenceType.value === "yearly";
 	eventYearlyFields.classList.toggle("hidden", !yearly);
-	eventMonthlyRuleFields.classList.toggle("hidden", yearly);
+	eventMonthlyRuleFields.classList.toggle("hidden", eventRecurrenceType.value !== "monthly_rule");
+ const exact = ["single","period"].includes(eventRecurrenceType.value);
+ document.getElementById("eventExactFields").classList.toggle("hidden", !exact);
+ const single = eventRecurrenceType.value === "single";
+ const period = eventRecurrenceType.value === "period";
+ const endGroup = document.getElementById("eventEndDateGroup");
+ endGroup.classList.toggle("hidden", !period);
+ endGroup.style.display = period ? "" : "none";
+ document.getElementById("eventEndDate").disabled = !period;
+ document.querySelector('label[for="eventStartDate"]').textContent = single ? "Esemény dátuma *" : "Kezdő dátum *";
+ document.getElementById("eventExactFields").style.gridTemplateColumns = single ? "minmax(0, 1fr)" : "";
 	updateEventRulePreview();
 }
 
@@ -779,10 +821,11 @@ function getAdminEventPlaceName(placeId) {
 }
 
 function getAdminRecurrenceLabel(recurrenceType) {
-	return recurrenceType === "monthly_rule" ? "Havi szabály" : "Évente";
+	return ({single:"Egynapos",period:"Időszakos",monthly_rule:"Havi szabály",yearly:"Évente"})[recurrenceType] || "Évente";
 }
 
 function formatAdminEventSchedule(event) {
+ if (["single","period"].includes(event.recurrence_type)) return event.start_date + (event.recurrence_type === "period" ? " – " + event.end_date : "");
 	if (event.recurrence_type === "monthly_rule") {
 		return getMonthlyRuleLabel(event.recurrence_ordinal, event.recurrence_weekday);
 	}
@@ -1061,6 +1104,7 @@ async function loadAdminEvents() {
 			title,
 			description,
 			recurrence_type,
+            start_date, end_date,
 			start_month,
 			end_month,
 			recurrence_ordinal,
@@ -1170,9 +1214,12 @@ function startEditingEvent(eventId) {
 		return;
 	}
 
-	editingEventId = Number(event.id);
+	switchAdminView("eventedit");
+ editingEventId = Number(event.id);
 	eventTitleInput.value = event.title || "";
-	eventRecurrenceType.value = event.recurrence_type === "monthly_rule" ? "monthly_rule" : "yearly";
+	eventRecurrenceType.value = event.recurrence_type || "yearly";
+ document.getElementById("eventStartDate").value = event.start_date || "";
+ document.getElementById("eventEndDate").value = event.end_date || "";
 	eventStartMonth.value = String(event.start_month || new Date().getMonth() + 1);
 	eventEndMonth.value = String(event.end_month || event.start_month || new Date().getMonth() + 1);
 	eventOrdinal.value = String(event.recurrence_ordinal || 3);
@@ -1286,7 +1333,13 @@ async function saveEvent(event) {
 			eventSaveMessage.className = "message error full-width";
 			return;
 		}
-	} else {
+	} else if (["single","period"].includes(recurrenceType)) {
+ eventToSave.start_date = formData.get("startDate") || null;
+ eventToSave.end_date = recurrenceType === "single" ? eventToSave.start_date : formData.get("endDate") || null;
+ if (!eventToSave.start_date || !eventToSave.end_date || eventToSave.end_date < eventToSave.start_date || !placeId) {
+ eventSaveMessage.textContent = "Adj meg érvényes dátumot és kapcsolt helyszínt."; eventSaveMessage.className = "message error full-width"; return;
+ }
+ } else {
 		eventToSave.recurrence_ordinal = Number(formData.get("ordinal"));
 		eventToSave.recurrence_weekday = Number(formData.get("weekday"));
 		if (![1, 2, 3, 4, 5, -1].includes(eventToSave.recurrence_ordinal) ||
@@ -1362,13 +1415,19 @@ async function saveEvent(event) {
 		: `Sikeresen elmentve: ${savedTitle}`;
 	eventSaveMessage.className = "message success full-width";
 	await loadAdminEvents();
+ if(isEditing){switchAdminView("events"); eventsListMessage.textContent=eventSaveMessage.textContent;}
 }
 
 // Notifications
 function switchAdminView(view) {
-	const showPlaces = view === "places";
+	const showPlaces = view === "places" || view === "savedplaces";
+ dashboardSection.dataset.view = view;
+ document.querySelector(".dashboard-header h1").textContent = ({overview:"Áttekintés",places:"Új nevezetesség",savedplaces:"Mentett helyek",events:"Események",eventedit:"Eseményszerkesztő",vmusers:"Felhasználók",vmfeedback:"Visszajelzések",vmbadges:"Jelvények",vmreviews:"Értékelések",notifications:"Értesítések",changelog:"Mi változott?"})[view] || "Adminfelület";
+ document.getElementById("overviewTab").classList.toggle("active",view==="overview");
+ document.getElementById("savedPlacesTab").classList.toggle("active",view==="savedplaces");
+ document.getElementById("notificationTabs").classList.toggle("hidden",view!=="notifications");
  if(window.vmAdminSwitch)window.vmAdminSwitch(view);
-	const showEvents = view === "events";
+	const showEvents = view === "events" || view === "eventedit";
 	const showNotifications = view === "notifications";
  const showChangelog = view === "changelog";
  document.getElementById("changelogAdminView").classList.toggle("hidden", !showChangelog);
@@ -1378,7 +1437,8 @@ function switchAdminView(view) {
 	eventsAdminView.classList.toggle("hidden", !showEvents);
 	notificationsAdminView.classList.toggle("hidden", !showNotifications);
 
-	placesTabButton.classList.toggle("active", showPlaces);
+	placesTabButton.classList.toggle("active", view === "places");
+ if(view === "places") { initializeAdminMap(); requestAnimationFrame(()=>adminMap?.invalidateSize()); }
 	eventsTabButton.classList.toggle("active", showEvents);
 	notificationsTabButton.classList.toggle("active", showNotifications);
 
@@ -2036,6 +2096,7 @@ async function deleteStoredImage(storagePath) {
 function resetPlaceForm() {
  setStructuredEditor({});
 	placeForm.reset();
+ syncFoodPrice();
 	editingPlaceId = null;
 	clearImageSelection(false);
 	if (adminMarker && adminMap) {
@@ -2066,9 +2127,9 @@ function showDashboard(user) {
 	loginSection.classList.add("hidden");
 	dashboardSection.classList.remove("hidden");
 	userEmail.textContent = `Bejelentkezett felhasználó: ${user.email}`;
-	initializeAdminMap();
 	resetEventForm();
 	loadAdminPlaces();
+ switchAdminView("overview");
 }
 async function verifyAdminUser(user) {
 	if (!user) {
@@ -2329,9 +2390,13 @@ cancelEditButton.addEventListener("click", () => {
 	placeNameInput.focus();
 });
 placesSearchInput.addEventListener("input", renderAdminPlaces);
+document.getElementById('verificationFilter').addEventListener('change',renderAdminPlaces);
+document.getElementById('verificationShortcut').addEventListener('click',()=>{placesSearchInput.value='';document.getElementById('verificationFilter').checked=true;switchAdminView('savedplaces');renderAdminPlaces();});
 refreshPlacesButton.addEventListener("click", loadAdminPlaces);
 placesList.addEventListener("click", async (event) => {
-	const editButton = event.target.closest("[data-edit-place-id]");
+	const verifyButton=event.target.closest('[data-verify-place-id]');
+ if(verifyButton){verifyButton.disabled=true;const {data,error}=await supabaseClient.from('places').update({last_verified_on:verificationToday()}).eq('id',Number(verifyButton.dataset.verifyPlaceId)).select('id');if(error||!data?.length){placesListMessage.textContent='Az ellenőrzés mentése sikertelen.';verifyButton.disabled=false;return;}await loadAdminPlaces();return;}
+ const editButton = event.target.closest("[data-edit-place-id]");
 	if (editButton) {
 		const placeId = Number(editButton.dataset.editPlaceId);
 		startEditingPlace(placeId);
@@ -2357,7 +2422,6 @@ imageUrlInput.addEventListener("change", () => {
 removeSelectedImageButton.addEventListener("click", clearImageSelection);
 
 // Init
-checkCurrentUser();
 
 // URL-only image policy: no storage uploads for places or events.
 const ticketRowsEl = document.getElementById("ticketRows");
@@ -2372,14 +2436,13 @@ function addTicketRow(item = {}) {
 }
 function addSeasonRow(season = {}) {
  const row = document.createElement("fieldset"); row.className = "structured-row season-row";
- row.innerHTML = `<legend>Szezon</legend><label>Elnevezés <input class="season-name" placeholder="Pl. Nyári időszak"></label><label>Kezdete (hó-nap) <input class="season-start" placeholder="03-01" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"></label><label>Vége (hó-nap) <input class="season-end" placeholder="10-31" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"></label><div class="season-weekdays"></div><button type="button" class="secondary-button remove-row">Szezon törlése</button>`;
+ row.innerHTML = `<legend>Szezon</legend><label>Elnevezés <input class="season-name" placeholder="Pl. Nyári időszak"></label><label>Kezdete (hó-nap) <input class="season-start" placeholder="03-01" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"></label><label>Vége (hó-nap) <input class="season-end" placeholder="10-31" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"></label><div class="season-weekdays"><div class="weekday-row weekday-heading"><span>Nap</span><span>Nyitás</span><span>Zárás</span></div></div><button type="button" class="secondary-button remove-row">Szezon törlése</button>`;
  row.querySelector(".season-name").value = season.name || ""; row.querySelector(".season-start").value = season.start || ""; row.querySelector(".season-end").value = season.end || "";
  weekdayLabels.forEach((day,i) => {const item = document.createElement("label"); item.className="weekday-row"; item.innerHTML = `<span>${day}</span><input type="time" class="day-open" aria-label="${day} nyitás"><input type="time" class="day-close" aria-label="${day} zárás">`; const times=season.days?.[i]; item.querySelector(".day-open").value=times?.open||"";item.querySelector(".day-close").value=times?.close||"";row.querySelector(".season-weekdays").append(item);});
  row.querySelector(".remove-row").onclick = () => row.remove(); seasonRowsEl.append(row);
 }
 function setStructuredEditor(place) {
  ticketRowsEl.replaceChildren(); seasonRowsEl.replaceChildren();
- document.getElementById("ticketYear").value = place.ticket_prices?.year || "";
  (place.ticket_prices?.items || []).forEach(addTicketRow);
  document.getElementById("hoursMode").value = place.opening_schedule?.mode || "";
  (place.opening_schedule?.seasons || []).forEach(addSeasonRow);
@@ -2390,11 +2453,11 @@ function collectTickets() {
  const rows=[...ticketRowsEl.querySelectorAll(".ticket-row")]; if (!rows.length) return null;
  const items=rows.map(row=>({type:row.querySelector(".ticket-type").value,label:row.querySelector(".ticket-label").value.trim(),price:Number(row.querySelector(".ticket-price").value)}));
  if (rows.some(row=>row.querySelector(".ticket-price").value.trim()==="") || items.some(item=>item.type==="custom"&&!item.label)) throw new Error("Minden jegyárhoz adj meg összeget és az egyedi jegyekhez megnevezést.");
- return {year:Number(document.getElementById("ticketYear").value)||new Date().getFullYear(),items};
+ return {items};
 }
 function collectSchedule() {
  const mode=document.getElementById("hoursMode").value; if (!mode) return null; if(mode!=="schedule")return {mode};
- const seasons=[...seasonRowsEl.querySelectorAll(".season-row")].map(row=>({name:row.querySelector(".season-name").value.trim(),start:row.querySelector(".season-start").value.trim(),end:row.querySelector(".season-end").value.trim(),days:[...row.querySelectorAll(".weekday-row")].map(day=>({open:day.querySelector(".day-open").value,close:day.querySelector(".day-close").value}))}));
+ const seasons=[...seasonRowsEl.querySelectorAll(".season-row")].map(row=>({name:row.querySelector(".season-name").value.trim(),start:row.querySelector(".season-start").value.trim(),end:row.querySelector(".season-end").value.trim(),days:[...row.querySelectorAll(".weekday-row:not(.weekday-heading)")].map(day=>({open:day.querySelector(".day-open").value,close:day.querySelector(".day-close").value}))}));
  if(!seasons.length) throw new Error("Adj meg legalább egy szezont.");
  for(const season of seasons){for(const key of ["start","end"]){const [m,d]=season[key].split("-").map(Number);const test=new Date(2024,m-1,d);if(!/^\d{2}-\d{2}$/.test(season[key])||test.getMonth()!==m-1||test.getDate()!==d)throw new Error("Hibás szezon dátum. Formátum: HH-NN.");}if(season.days.some(d=>Boolean(d.open)!==Boolean(d.close)))throw new Error("A nyitás és zárás időpontját együtt add meg.");}
  return {mode,seasons};
@@ -2404,6 +2467,29 @@ document.getElementById("addSeasonRow").addEventListener("click",()=>addSeasonRo
 document.getElementById("hoursMode").addEventListener("change",syncHoursMode);
 // Independent manual changelog: no release email or email version changes.
 const changelogForm=document.getElementById("changelogForm");
-async function loadChangelogAdmin(){const {data,error}=await supabaseClient.from("app_settings").select("changelog_version,changelog_title,changelog_items").eq("id",1).single();if(error)return;document.getElementById("changelogVersion").value=data.changelog_version||"";document.getElementById("changelogTitle").value=data.changelog_title||"";document.getElementById("changelogItems").value=(data.changelog_items||[]).join("\n");}
+async function loadChangelogAdmin(){const {data,error}=await supabaseClient.from("app_settings").select("changelog_version,changelog_title,changelog_items").eq("id",1).single();if(error)return;document.getElementById("changelogVersion").value=data.changelog_version||"";document.getElementById("changelogTitle").value=data.changelog_title||"";document.getElementById("changelogItems").value=(data.changelog_items||[]).join("\n");refreshChangelogPreview();}
 changelogForm.addEventListener("submit",async event=>{event.preventDefault();const status=document.getElementById("changelogStatus");const version=document.getElementById("changelogVersion").value.trim();const title=document.getElementById("changelogTitle").value.trim();const items=document.getElementById("changelogItems").value.split("\n").map(s=>s.trim()).filter(Boolean);if(!/^\d+\.\d+(?:\.\d+)?$/.test(version)||!items.length){status.textContent="Hibás verzió vagy üres változáslista.";return;}if(!confirm(`Az új kód már éles? Publikálod a ${version} verziót?`))return;const {error}=await supabaseClient.from("app_settings").update({changelog_version:version,changelog_title:title,changelog_items:items}).eq("id",1);status.textContent=error?`Hiba: ${error.message}`:`A ${version} verzió publikálva.`;});
 document.getElementById("changelogTabButton").addEventListener("click",loadChangelogAdmin);
+
+// Refaktor 41: navigation and presentation only.
+for(const [id,view] of Object.entries({overviewTab:'overview',savedPlacesTab:'savedplaces',newPlaceShortcut:'places',newEventShortcut:'eventedit',backplaceForm:'savedplaces',backeventForm:'events',pendingShortcut:'vmusers',feedbackShortcut:'vmfeedback'})) document.getElementById(id).addEventListener('click',()=>{if(id==='newPlaceShortcut')resetPlaceForm();if(id==='newEventShortcut')resetEventForm();switchAdminView(view);});
+for(const [id,mode] of [['mailEditTab','edit'],['mailRecipientsTab','recipients']]) document.getElementById(id).onclick=()=>{notificationsAdminView.dataset.mode=mode;document.getElementById('mailEditTab').classList.toggle('active',mode==='edit');document.getElementById('mailRecipientsTab').classList.toggle('active',mode==='recipients');};
+document.getElementById('mailEditTab').click();
+function vmRenderChangelog(target, lines) {
+ target.replaceChildren(); let group=null;
+ function inline(node, value) {
+  const pattern=/\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  let end=0; for(const m of value.matchAll(pattern)) {node.append(document.createTextNode(value.slice(end,m.index)));const el=document.createElement(m[1]?'strong':m[2]?'em':'a');el.textContent=m[1]||m[2]||m[3];if(m[4]){el.href=m[4];el.target='_blank';el.rel='noopener noreferrer';}node.append(el);end=m.index+m[0].length;}node.append(document.createTextNode(value.slice(end)));
+ }
+ for(const raw of lines){const line=String(raw).trim();if(!line)continue;let tag='li',text=line,type='ul';if(/^#{1,3}\s/.test(line)){tag='h3';text=line.replace(/^#{1,3}\s+/, '');}else if(line==='---'){tag='hr';}else if(/^\d+\.\s/.test(line)){type='ol';text=line.replace(/^\d+\.\s+/, '');}else if(/^>\s/.test(line)){tag='p';text=line.replace(/^>\s+/, '');}else{text=line.replace(/^[-•]\s+/, '');}const el=document.createElement(tag);if(tag!=='hr')inline(el,text);if(tag==='li'){if(!group||group.tagName.toLowerCase()!==type){group=document.createElement(type);target.append(group);}group.append(el);}else{group=null;target.append(el);}}
+}
+function refreshChangelogPreview(){document.getElementById('previewVersion').textContent='v'+document.getElementById('changelogVersion').value;document.getElementById('previewTitle').textContent=document.getElementById('changelogTitle').value;vmRenderChangelog(document.getElementById('previewItems'),document.getElementById('changelogItems').value.split('\n'));}
+const vmChangelogInput=document.getElementById('changelogItems');
+document.getElementById('vmChangelogTools').addEventListener('click',e=>{const b=e.target.closest('button[data-format]');if(!b)return;const start=vmChangelogInput.selectionStart,end=vmChangelogInput.selectionEnd,selected=vmChangelogInput.value.slice(start,end);const f=b.dataset.format;const formats={heading:['## ','','Alcím'],bold:['**','**','szöveg'],italic:['*','*','szöveg'],bullet:['- ','','Listaelem'],number:['1. ','','Listaelem'],paragraph:['> ','','Bekezdés'],rule:['','---',''],link:['[','](https://example.com)','Hivatkozás']};const [pre,post,placeholder]=formats[f];const block=['heading','bullet','number','paragraph','rule'].includes(f);const before=block&&start>0&&vmChangelogInput.value[start-1]!=='\n'?'\n':'';const after=block&&end<vmChangelogInput.value.length&&vmChangelogInput.value[end]!=='\n'?'\n':'';vmChangelogInput.setRangeText(before+pre+(f==='rule'?'':selected||placeholder)+post+after,start,end,'end');vmChangelogInput.focus();refreshChangelogPreview();});
+
+changelogForm.addEventListener('input',refreshChangelogPreview);
+
+checkCurrentUser();
+
+function syncFoodPrice(){const field=document.getElementById('foodPriceField');const active=['categoryOne','categoryTwo'].some(id=>document.getElementById(id).value==='Kajálda');field.hidden=!active;field.disabled=!active;}
+['categoryOne','categoryTwo'].forEach(id=>document.getElementById(id).addEventListener('change',syncFoodPrice));syncFoodPrice();
